@@ -16,7 +16,7 @@ Aplikasi GeoGuesser ini telah melalui audit keamanan dasar untuk memastikan data
 Jika Anda menemukan kerentanan keamanan dalam aplikasi ini, harap segera melaporkannya. Kami sangat menghargai bantuan Anda dalam menjaga keamanan aplikasi ini.
 
 Harap hubungi melalui:
-- **Email**: [Alamat Email Anda]
+- **Email**: lintangmaulanazulfan@gmail.com
 - **GitHub Issues**: Gunakan label "security" untuk laporan yang bersifat umum, namun untuk kerentanan kritis, disarankan melalui kontak privat.
 
 Jangan mempublikasikan detail kerentanan secara terbuka sebelum perbaikan dilakukan.
