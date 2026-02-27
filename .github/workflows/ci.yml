@@ -1,0 +1,43 @@
+name: GeoGuesser CI/CD
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Use Node.js 20
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm install
+
+    - name: Lint check
+      run: npm run lint
+
+    - name: Build application
+      run: npm run build
+      env:
+        # Dummy envs for build process if needed (Next.js build might require some)
+        NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
+        NEXT_PUBLIC_API_URL: http://localhost:3000
+        NEXT_PUBLIC_SOCKET_URL: http://localhost:3001
+        JWT_SECRET: "ci-test-secret"
+        DB_HOST: "localhost"
+        DB_USER: "root"
+        DB_PASSWORD: ""
+        DB_NAME: "test"
+
+    - name: Build status
+      if: success()
+      run: echo "Build and Lint successful!"

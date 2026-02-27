@@ -1,0 +1,63 @@
+export interface MapCenter {
+    lat: number;
+    lng: number;
+    zoom: number;
+}
+
+const BROAD_REGIONS: Record<string, MapCenter> = {
+    "Asia": { lat: 25, lng: 95, zoom: 2 },
+    "Europe": { lat: 50, lng: 15, zoom: 4 },
+    "North America": { lat: 45, lng: -100, zoom: 3 },
+    "South America": { lat: -21, lng: -60, zoom: 3 },
+    "Africa": { lat: 2, lng: 17, zoom: 3 },
+    "Oceania": { lat: -25, lng: 135, zoom: 4 },
+    "Antarctica": { lat: -75, lng: 0, zoom: 2 },
+    "Global": { lat: 20, lng: 0, zoom: 2 }
+};
+
+export const getDynamicRegionCenter = async (type: string, value: string, google: any): Promise<MapCenter> => {
+    if (type === "global" || value === "global") return BROAD_REGIONS["Global"];
+    if (BROAD_REGIONS[value]) return BROAD_REGIONS[value];
+    if (type === "global") return BROAD_REGIONS["Global"];
+
+    if (google && google.maps && google.maps.Geocoder) {
+        const geocoder = new google.maps.Geocoder();
+        try {
+            const response = await geocoder.geocode({ address: value });
+            if (response && response.results && response.results.length > 0) {
+                const result = response.results[0];
+                const location = result.geometry.location;
+                const viewport = result.geometry.viewport;
+
+                let zoom = 5; // Default for countries
+                if (type === "province") zoom = 7;
+                if (type === "city") zoom = 11;
+
+                if (viewport) {
+                    const ne = viewport.getNorthEast();
+                    const sw = viewport.getSouthWest();
+                    const latDiff = Math.abs(ne.lat() - sw.lat());
+                    const lngDiff = Math.abs(ne.lng() - sw.lng());
+                    const maxDiff = Math.max(latDiff, lngDiff);
+
+                    if (maxDiff > 30) zoom = 3;
+                    else if (maxDiff > 10) zoom = 4;
+                    else if (maxDiff > 5) zoom = 5;
+                    else if (maxDiff > 2) zoom = 7;
+                    else if (maxDiff > 0.5) zoom = 9;
+                    else zoom = 12;
+                }
+
+                return {
+                    lat: location.lat(),
+                    lng: location.lng(),
+                    zoom: zoom
+                };
+            }
+        } catch (error) {
+            console.error("Geocoding failed for:", value, error);
+        }
+    }
+
+    return BROAD_REGIONS["Global"];
+};
