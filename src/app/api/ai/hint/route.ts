@@ -40,10 +40,11 @@ export async function POST(req: Request) {
         const prompt = `
             Persona: GeoGuessr Game Guide.
             Players choose to play in region: ${region ? `${region.value} (${region.type})` : "Global"}.
-            Actual Location Information: ${actualLocationName}, ${actualCountryName}.
+            Location: ${actualLocationName}, ${actualCountryName}.
             Coord: ${location.lat}, ${location.lng}.
 
             Task: Provide a short, cryptic, playful, helpful, and cheeky hint to help players identify the location (NO names, NO country names, NO city names).
+            Don't give general information about the region players choose because they already know they are playing there.
             Max 3 sentences. Bahasa Indonesia.
         `;
 
