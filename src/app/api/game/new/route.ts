@@ -256,17 +256,6 @@ export async function POST(req: Request) {
                 if (aiCoord) {
                     console.log(`[validateAndAdd] AI suggested coordinate: ${aiCoord.lat}, ${aiCoord.lng}`);
 
-                    // Fast-path bypass: If we know this country fundamentally lacks Street View, accept the AI's best guess natively as a "Synthetic" panorama
-                    if (expectedRegion && expectedRegion.countryIso && NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso)) {
-                        console.log(`[validateAndAdd] Applying Synthetic No-StreetView fast-path for ${expectedRegion.countryIso}`);
-                        selected.push({
-                            ...loc,
-                            lat: aiCoord.lat,
-                            lng: aiCoord.lng
-                        });
-                        return true;
-                    }
-
                     // Give the AI a 50KM snap radius because it knows the "general" area of an artery/landmark but might lack down-to-the-meter precision
                     const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000);
                     if (check.ok) {
