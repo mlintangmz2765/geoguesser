@@ -34,12 +34,20 @@ function generateRandomInBBox(bbox: { minLat: number; minLng: number; maxLat: nu
 function getPointsBBox(points: { lat: number, lng: number }[], buffer = 0.5): { minLat: number; minLng: number; maxLat: number; maxLng: number } | null {
     if (points.length === 0) return null;
     let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+
+    let validPoints = 0;
     for (const pt of points) {
+        if (pt.lat === 0 && pt.lng === 0) continue; // Skip invalid default coordinates
+
+        validPoints++;
         if (pt.lat < minLat) minLat = pt.lat;
         if (pt.lat > maxLat) maxLat = pt.lat;
         if (pt.lng < minLng) minLng = pt.lng;
         if (pt.lng > maxLng) maxLng = pt.lng;
     }
+
+    if (validPoints === 0) return null;
+
     return {
         minLat: minLat - buffer,
         maxLat: maxLat + buffer,
