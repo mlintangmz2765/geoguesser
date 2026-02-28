@@ -82,6 +82,7 @@ export default function GamePage() {
         return true;
     });
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [streetViewReady, setStreetViewReady] = useState(false);
 
     const streetviewRef = useRef<HTMLDivElement>(null);
     const resultMapRef = useRef<HTMLDivElement>(null);
@@ -115,10 +116,10 @@ export default function GamePage() {
     }, [timerActive, timeLeft, result, summary]);
 
     useEffect(() => {
-        if (hintsEnabled && !hint && !loadingHint && game?.status === "active" && !result && !summary) {
+        if (streetViewReady && hintsEnabled && !hint && !loadingHint && game?.status === "active" && !result && !summary) {
             fetchHint();
         }
-    }, [hintsEnabled, game?.status, roundInfo?.number, roundInfo?.location, result, summary]);
+    }, [streetViewReady, hintsEnabled, game?.status, roundInfo?.number, roundInfo?.location, result, summary]);
 
     useEffect(() => {
         if (roundInfo?.number && !loading && !hint) {
@@ -193,7 +194,7 @@ export default function GamePage() {
         if (guessMarker) {
             handleConfirmGuess();
         } else {
-            // Submit null if no guess made to record 0 points without a confusing marker
+
             confirmWithPos({ lat: null as any, lng: null as any });
         }
     };
@@ -219,7 +220,7 @@ export default function GamePage() {
             const data = await res.json();
             if (data.hint) {
                 setHint(data.hint);
-                // Save to DB for persistency
+
                 const token2 = localStorage.getItem("token");
                 await fetch(`/api/game/${id}`, {
                     method: "PATCH",
@@ -336,10 +337,12 @@ export default function GamePage() {
         });
 
         setPanorama(pano);
-        findStreetView(pano, pos, window.google, (finalPos) => {
+        setStreetViewReady(false);
+        findStreetView(pano, pos, window.google, async (finalPos) => {
             if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
-                syncLocation(finalPos);
+                await syncLocation(finalPos);
             }
+            setStreetViewReady(true);
         });
     };
 
@@ -389,14 +392,16 @@ export default function GamePage() {
 
         if (panorama && window.google) {
             panorama.setPosition(nextLoc);
-            findStreetView(panorama, nextLoc, window.google, (finalPos) => {
+            setStreetViewReady(false);
+            findStreetView(panorama, nextLoc, window.google, async (finalPos) => {
                 if (Math.abs(finalPos.lat - nextLoc.lat) > 0.0001 || Math.abs(finalPos.lng - nextLoc.lng) > 0.0001) {
-                    syncLocation(finalPos);
+                    await syncLocation(finalPos);
                 }
+                setStreetViewReady(true);
             });
         }
 
-        // Reset hint in DB
+
         const token = localStorage.getItem("token");
         fetch(`/api/game/${id}`, {
             method: "PATCH",
@@ -406,14 +411,6 @@ export default function GamePage() {
             },
             body: JSON.stringify({ currentHint: null, hintUsed: false })
         });
-
-        if (panorama && window.google) {
-            findStreetView(panorama, nextLoc, window.google, (finalPos) => {
-                if (Math.abs(finalPos.lat - nextLoc.lat) > 0.001 || Math.abs(finalPos.lng - nextLoc.lng) > 0.001) {
-                    syncLocation(finalPos);
-                }
-            });
-        }
 
         if (guessMap && window.google) {
             getDynamicRegionCenter(

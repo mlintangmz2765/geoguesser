@@ -26,7 +26,7 @@ export async function PATCH(
 
         if (roundIndex >= locs.length) return NextResponse.json({ error: 'Invalid round' }, { status: 400 });
 
-        // Update the location for this round
+
         locs[roundIndex] = {
             ...locs[roundIndex],
             lat,

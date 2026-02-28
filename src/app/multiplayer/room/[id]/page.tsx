@@ -87,6 +87,7 @@ export default function MultiplayerRoom() {
         return true;
     });
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [streetViewReady, setStreetViewReady] = useState(false);
     const [myGameId, setMyGameId] = useState<string | null>(null);
     const [hintUsedInRound, setHintUsedInRound] = useState(false);
     const mapRef = useRef<any>(null);
@@ -167,10 +168,10 @@ export default function MultiplayerRoom() {
     }, [id]);
 
     useEffect(() => {
-        if (hintsEnabled && !hint && !loadingHint && gameStarted && !result && !summary) {
+        if (streetViewReady && hintsEnabled && !hint && !loadingHint && gameStarted && !result && !summary) {
             fetchHint();
         }
-    }, [hintsEnabled, gameStarted, roundInfo?.number, roundInfo?.location, result, summary]);
+    }, [streetViewReady, hintsEnabled, gameStarted, roundInfo?.number, roundInfo?.location, result, summary]);
 
     const init = async () => {
         try {
@@ -260,7 +261,7 @@ export default function MultiplayerRoom() {
                 setTimeLeft(startData.timeLeft || 120);
                 setTimerActive(true);
 
-                // Load individual game state if available
+
                 const myGame = amHost ? data.host.game : data.guest.game;
                 if (myGame) {
                     setMyGameId(myGame.id);
@@ -278,6 +279,7 @@ export default function MultiplayerRoom() {
                 if (panorama && window.google) {
                     panorama.setPosition(newLoc);
                     findStreetView(panorama, newLoc, window.google, () => {
+                        setStreetViewReady(true);
                     });
                 }
             });
@@ -366,10 +368,12 @@ export default function MultiplayerRoom() {
             });
 
             setPanorama(pano);
+            setStreetViewReady(false);
             findStreetView(pano, pos, window.google, (finalPos) => {
                 if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
                     socket.emit("player-relocate", { location: finalPos });
                 }
+                setStreetViewReady(true);
             });
         }
     };
@@ -424,7 +428,7 @@ export default function MultiplayerRoom() {
             handleConfirmGuess();
         } else {
             if (socket) {
-                // Submit null to record 0 points and no confusing marker
+
                 socket.emit("submit-guess", { lat: null, lng: null });
                 setSubmitting(true);
             }
@@ -474,8 +478,10 @@ export default function MultiplayerRoom() {
         setTimerActive(true);
 
         if (panorama && window.google) {
+            setStreetViewReady(false);
             findStreetView(panorama, nextLoc, window.google, (finalPos) => {
-                // No need to sync here as next round is already started with common coords
+
+                setStreetViewReady(true);
             });
         }
         if (guessMap && window.google) {

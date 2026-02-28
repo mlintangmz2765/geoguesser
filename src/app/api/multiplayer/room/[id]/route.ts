@@ -56,8 +56,7 @@ export async function DELETE(
 
         const { id: roomId } = await params;
 
-        // Soft delete: only mark the current user's game in this room as deleted
-        // This allows the opponent to still see the room in their history
+
         const [result]: any = await db.query(
             'UPDATE games SET is_deleted = 1 WHERE room_id = ? AND user_id = ?',
             [roomId, decoded.id]

@@ -37,7 +37,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         const newState = !musicEnabled;
         setMusicEnabled(newState);
         localStorage.setItem("game_music_enabled", newState.toString());
-        // Dispatch custom event for MusicPlayer
+
         window.dispatchEvent(new CustomEvent("settings-changed", {
             detail: { musicEnabled: newState, hintsEnabled }
         }));
@@ -47,7 +47,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         const newState = !hintsEnabled;
         setHintsEnabled(newState);
         localStorage.setItem("game_hints_enabled", newState.toString());
-        // Dispatch custom event for Game Pages
+
         window.dispatchEvent(new CustomEvent("settings-changed", {
             detail: { musicEnabled, hintsEnabled: newState }
         }));

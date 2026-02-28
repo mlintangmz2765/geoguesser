@@ -61,3 +61,43 @@ export const getDynamicRegionCenter = async (type: string, value: string, google
 
     return BROAD_REGIONS["Global"];
 };
+
+export async function getLocationDetailsFromCoords(lat: number, lng: number): Promise<{ country: string | null; countryLong: string | null; state: string | null; city: string | null } | null> {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) return null;
+    try {
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.status === "OK" && data.results.length > 0) {
+            let country = null;
+            let countryLong = null;
+            let state = null;
+            let city = null;
+
+            for (const result of data.results) {
+                for (const component of result.address_components) {
+                    if (!country && component.types.includes('country')) {
+                        country = component.short_name;
+                        countryLong = component.long_name;
+                    }
+                    if (!state && component.types.includes('administrative_area_level_1')) {
+                        state = component.short_name;
+                    }
+                    if (!city && (component.types.includes('locality') || component.types.includes('administrative_area_level_2'))) {
+                        city = component.long_name;
+                    }
+                }
+                if (country && state && city) break;
+            }
+
+            if (country) {
+                return { country, countryLong, state, city };
+            }
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
