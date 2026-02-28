@@ -693,6 +693,18 @@ export default function GamePage() {
                                     </div>
                                 </div>
 
+                                {hintsEnabled && hint && (
+                                    <div className="space-y-1 bg-emerald-500/5 p-4 rounded-2xl border border-emerald-500/10">
+                                        <div className="flex items-center gap-2 mb-1">
+                                            <Sparkles className="w-3 h-3 text-emerald-400" />
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Pemandu</p>
+                                        </div>
+                                        <p className="text-sm font-medium leading-relaxed text-white/90 italic">
+                                            "{hint}"
+                                        </p>
+                                    </div>
+                                )}
+
                                 <div className="space-y-3 bg-white/5 p-6 rounded-[2rem] border border-white/10">
                                     <div className="flex items-center gap-3 text-slate-400">
                                         <MapPin className="w-4 h-4" />
@@ -785,7 +797,7 @@ export default function GamePage() {
             </AnimatePresence>
 
             <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
-        </div>
+        </div >
     );
 }
 
