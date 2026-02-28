@@ -41,49 +41,77 @@ export async function checkStreetView(lat: number, lng: number, radius = 1000, s
 
 export function findStreetView(panorama: any, pos: { lat: number; lng: number }, google: any, callback: (pos: { lat: number; lng: number }) => void) {
     const service = new google.maps.StreetViewService();
+    const geocoder = new google.maps.Geocoder();
 
-    service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
-        if (status === 'OK' && data.location && data.location.latLng) {
-            const finalPos = {
-                lat: data.location.latLng.lat(),
-                lng: data.location.latLng.lng()
-            };
-            panorama.setPosition(finalPos);
-            callback(finalPos);
-        } else {
-            let checkRadius = 1000;
-            let currentPos = { ...pos };
-            let attempts = 0;
-            let firstStaticPos: { lat: number; lng: number } | null = null;
-
-            const tryDefault = () => {
-                service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, (fallbackData: any, fallbackStatus: string) => {
-                    const isOk = fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng;
-                    const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
-
-                    if (isOk && !firstStaticPos) {
-                        firstStaticPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+    const getCountry = (latLng: any): Promise<string | null> => {
+        return new Promise((resolve) => {
+            geocoder.geocode({ location: latLng }, (results: any, status: string) => {
+                if (status === 'OK' && results && results.length > 0) {
+                    for (const component of results[0].address_components) {
+                        if (component.types.includes('country')) {
+                            resolve(component.short_name);
+                            return;
+                        }
                     }
+                }
+                resolve(null);
+            });
+        });
+    };
 
-                    if (isValidMovable) {
-                        const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
-                        panorama.setPosition(finalPos);
-                        callback(finalPos);
-                    } else if (attempts < 5) {
-                        attempts++;
-                        checkRadius = 5000;
-                        const angle = Math.random() * Math.PI * 2;
-                        const dist = 0.01 + Math.random() * 0.02;
-                        currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
-                        tryDefault();
-                    } else {
-                        const finalPos = firstStaticPos || pos;
-                        panorama.setPosition(finalPos);
-                        callback(finalPos);
-                    }
-                });
-            };
-            tryDefault();
-        }
+    getCountry(pos).then(originalCountry => {
+        service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
+            if (status === 'OK' && data.location && data.location.latLng) {
+                const finalPos = {
+                    lat: data.location.latLng.lat(),
+                    lng: data.location.latLng.lng()
+                };
+                panorama.setPosition(finalPos);
+                callback(finalPos);
+            } else {
+                let checkRadius = 1000;
+                let currentPos = { ...pos };
+                let attempts = 0;
+                let firstStaticPos: { lat: number; lng: number } | null = null;
+
+                const tryDefault = () => {
+                    service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, async (fallbackData: any, fallbackStatus: string) => {
+                        const isOk = fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng;
+                        const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
+
+                        if (isOk && !firstStaticPos) {
+                            const sc = await getCountry(fallbackData.location.latLng);
+                            if (!originalCountry || sc === originalCountry) {
+                                firstStaticPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                            }
+                        }
+
+                        if (isValidMovable) {
+                            const cc = await getCountry(fallbackData.location.latLng);
+                            if (!originalCountry || cc === originalCountry) {
+                                const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                                panorama.setPosition(finalPos);
+                                callback(finalPos);
+                                return;
+                            }
+                        }
+
+                        if (attempts < 20) {
+                            attempts++;
+                            checkRadius = 50000;
+                            const angle = Math.random() * Math.PI * 2;
+                            const dist = 0.05 + Math.random() * 0.15;
+                            currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
+                            tryDefault();
+                        } else {
+                            const finalPos = firstStaticPos || pos;
+                            panorama.setPosition(finalPos);
+                            callback(finalPos);
+                        }
+                    });
+                };
+                tryDefault();
+            }
+        });
     });
 }
