@@ -69,11 +69,11 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
                         const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
                         panorama.setPosition(finalPos);
                         callback(finalPos);
-                    } else if (attempts < 20) {
+                    } else if (attempts < 5) {
                         attempts++;
-                        checkRadius = 50000;
+                        checkRadius = 5000;
                         const angle = Math.random() * Math.PI * 2;
-                        const dist = 0.05 + Math.random() * 0.15;
+                        const dist = 0.01 + Math.random() * 0.02;
                         currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
                         tryDefault();
                     } else {
