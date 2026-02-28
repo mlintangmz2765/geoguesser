@@ -48,6 +48,10 @@ function getPointsBBox(points: { lat: number, lng: number }[], buffer = 0.5): { 
     };
 }
 
+function isPointInBBox(pt: { lat: number, lng: number }, bbox: { minLat: number; minLng: number; maxLat: number; maxLng: number }) {
+    return pt.lat >= bbox.minLat && pt.lat <= bbox.maxLat && pt.lng >= bbox.minLng && pt.lng <= bbox.maxLng;
+}
+
 function getCitiesForCountry(iso2: string): any[] {
     const filePath = path.join(process.cwd(), 'public', 'data', 'cities', `${iso2.toUpperCase()}.json`);
     if (!existsSync(filePath)) return [];
@@ -94,10 +98,18 @@ export async function POST(req: Request) {
 
                 const check = await checkStreetView(currentLoc.lat, currentLoc.lng);
                 if (check.ok) {
+                    const finalLat = check.lat || currentLoc.lat;
+                    const finalLng = check.lng || currentLoc.lng;
+
+                    // IF we have a strict bounding box, ensure the final street view panorama didn't snap across the border
+                    if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
+                        continue; // Skip this point, it leaked outside the BBox
+                    }
+
                     selected.push({
                         ...currentLoc,
-                        lat: check.lat || currentLoc.lat,
-                        lng: check.lng || currentLoc.lng
+                        lat: finalLat,
+                        lng: finalLng
                     });
                     return true;
                 }
@@ -141,11 +153,19 @@ export async function POST(req: Request) {
 
                 const check = await checkStreetView(pt.lat, pt.lng);
                 if (check.ok) {
+                    const finalLat = check.lat || pt.lat;
+                    const finalLng = check.lng || pt.lng;
+
+                    // IF we have a strict bounding box, ensure the final street view panorama didn't snap across the border
+                    if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
+                        continue; // Skip this point, it leaked outside the BBox
+                    }
+
                     selected.push({
                         name: cname,
                         country: cname,
-                        lat: check.lat || pt.lat,
-                        lng: check.lng || pt.lng
+                        lat: finalLat,
+                        lng: finalLng
                     });
                     return true;
                 }
