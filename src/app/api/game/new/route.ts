@@ -68,6 +68,23 @@ function getCitiesForCountry(iso2: string): any[] {
     } catch { return []; }
 }
 
+async function getCountryFromCoords(lat: number, lng: number): Promise<string | null> {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) return null;
+    try {
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}&result_type=country`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.status === "OK" && data.results.length > 0) {
+            const countryComponent = data.results[0].address_components.find((c: any) => c.types.includes('country'));
+            return countryComponent ? countryComponent.short_name : null; // returns ISO2 like 'CN'
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
 export async function POST(req: Request) {
     try {
         const authHeader = req.headers.get('authorization');
@@ -90,7 +107,7 @@ export async function POST(req: Request) {
             return history.includes(key);
         };
 
-        const validateAndAdd = async (loc: any, maxJitter = 500, fallback?: () => Promise<boolean>, bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null) => {
+        const validateAndAdd = async (loc: any, maxJitter = 500, fallback?: () => Promise<boolean>, bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null, expectedCountryIso?: string) => {
             let currentLoc = loc;
             const maxRetries = 30;
             const step = maxJitter / maxRetries;
@@ -109,9 +126,17 @@ export async function POST(req: Request) {
                     const finalLat = check.lat || currentLoc.lat;
                     const finalLng = check.lng || currentLoc.lng;
 
-                    // IF we have a strict bounding box, ensure the final street view panorama didn't snap across the border
+                    // 1. Strict mathematical BBox check
                     if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
-                        continue; // Skip this point, it leaked outside the BBox
+                        continue;
+                    }
+
+                    // 2. Strict Geocoding check
+                    if (expectedCountryIso) {
+                        const reverseIso = await getCountryFromCoords(finalLat, finalLng);
+                        if (reverseIso && reverseIso !== expectedCountryIso) {
+                            continue; // Skip, it crossed the border physically
+                        }
                     }
 
                     selected.push({
@@ -164,9 +189,15 @@ export async function POST(req: Request) {
                     const finalLat = check.lat || pt.lat;
                     const finalLng = check.lng || pt.lng;
 
-                    // IF we have a strict bounding box, ensure the final street view panorama didn't snap across the border
+                    // 1. Check mathematical borders
                     if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
-                        continue; // Skip this point, it leaked outside the BBox
+                        continue;
+                    }
+
+                    // 2. Strict Geocoding verification (Prevent Nepal/Mongolia leaks for China)
+                    const reverseCountryIso = await getCountryFromCoords(finalLat, finalLng);
+                    if (reverseCountryIso && reverseCountryIso !== ciso) {
+                        continue; // It physically belongs to an adjacent country
                     }
 
                     selected.push({
@@ -300,7 +331,7 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 500, () => countryFallback(countryIso, countryName), bbox);
+                        }, 500, () => countryFallback(countryIso, countryName), bbox, countryIso);
                         if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
                     }
                 }
@@ -308,7 +339,7 @@ export async function POST(req: Request) {
                 const center = { lat: parseFloat(country?.latitude || '0'), lng: parseFloat(country?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
                     const pt = generateRandomNear(center, 100);
-                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, 1000, () => countryFallback(countryIso, countryName));
+                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, 1000, () => countryFallback(countryIso, countryName), null, countryIso);
                     if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
                 }
             }
@@ -331,7 +362,7 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 100, () => countryFallback(countryIso, countryName), bbox);
+                        }, 100, () => countryFallback(countryIso, countryName), bbox, countryIso);
                         if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
                     }
                 }
@@ -339,7 +370,7 @@ export async function POST(req: Request) {
                 const center = { lat: parseFloat(state?.latitude || '0'), lng: parseFloat(state?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
                     const pt = generateRandomNear(center, 30);
-                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, 200, () => countryFallback(countryIso, countryName));
+                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, 200, () => countryFallback(countryIso, countryName), null, countryIso);
                     if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
                 }
             }
@@ -356,7 +387,7 @@ export async function POST(req: Request) {
 
             while (selected.length < roundsToGenerate) {
                 const pt = generateRandomNear(center, 5);
-                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, 50, () => countryFallback(countryIso, countryName), bbox);
+                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, 50, () => countryFallback(countryIso, countryName), bbox, countryIso);
                 if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${region_value}` }, { status: 404 });
             }
         }
