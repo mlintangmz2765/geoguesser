@@ -29,7 +29,7 @@ GeoGuesser adalah aplikasi berbasis web interaktif yang menantang pemain untuk m
 Pastikan sistem atau server Anda sudah siap dengan modul berikut:
 * Node.js (v18.x atau lebih baru disarankan)
 * MySQL Server
-* PM2 (Opsional, sangat disarankan untuk *deployment* produksi)
+* Docker & Docker Compose (Sangat disarankan untuk *deployment* isolasi produksi)
 
 ## Panduan Instalasi
 
