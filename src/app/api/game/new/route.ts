@@ -9,7 +9,7 @@ import path from 'path';
 import { checkStreetView } from '@/lib/streetview';
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-const NO_STREETVIEW_COUNTRIES = new Set(['CN', 'KP', 'BY', 'SD', 'SY', 'AF']); // China, North Korea, Belarus, Sudan, Syria, Afghanistan
+const NO_STREETVIEW_COUNTRIES = new Set(['CN', 'KP', 'BY', 'SD', 'SY', 'AF']);
 
 async function generateAICoordinates(regionName: string, regionType: string): Promise<{ lat: number, lng: number } | null> {
     const apiKey = process.env.AI_API_KEY;
@@ -34,7 +34,6 @@ Return the coordinate as a JSON object with 'lat' and 'lng' float properties.`;
         const result = await model.generateContent(prompt);
         let text = result.response.text();
 
-        // Strip markdown code block formatting if present
         const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
         if (jsonMatch) {
             text = jsonMatch[1];
@@ -80,7 +79,7 @@ function getPointsBBox(points: { lat: number, lng: number }[], buffer = 0.5): { 
 
     let validPoints = 0;
     for (const pt of points) {
-        if (pt.lat === 0 && pt.lng === 0) continue; // Skip invalid default coordinates
+        if (pt.lat === 0 && pt.lng === 0) continue;
 
         validPoints++;
         if (pt.lat < minLat) minLat = pt.lat;
@@ -204,15 +203,11 @@ export async function POST(req: Request) {
                 }
 
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) continue;
-
-                // Expand radius progressively: starts 1km, expands up to ~50km. Sparse snaps immediately jump up to 50km
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 1500);
                 const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius);
                 if (check.ok) {
                     const finalLat = check.lat || currentLoc.lat;
                     const finalLng = check.lng || currentLoc.lng;
-
-                    // 1. Strict mathematical BBox check
                     if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
                         continue;
                     }
@@ -257,7 +252,6 @@ export async function POST(req: Request) {
                 if (fallbackSuccess) return true;
             }
 
-            // Ultimate AI Fallback Lifeline (Max 3 retries)
             const aiTargetRegionName = expectedRegion && expectedRegion.countryIso ? expectedRegion.countryIso : loc.name;
             const aiTargetRegionType = expectedRegion && expectedRegion.stateIso ? 'Province/State' : (expectedRegion && expectedRegion.countryIso ? 'Country' : 'Region');
 
@@ -265,14 +259,11 @@ export async function POST(req: Request) {
             for (let aiAttempt = 0; aiAttempt < 3; aiAttempt++) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
-
-                    // Give the AI a 50KM snap radius because it knows the "general" area of an artery/landmark but might lack down-to-the-meter precision
                     const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000);
                     if (check.ok) {
                         const finalLat = check.lat || aiCoord.lat;
                         const finalLng = check.lng || aiCoord.lng;
 
-                        // Verify AI's location mathematically (if bbox exists)
                         if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
                             continue;
                         }
@@ -331,15 +322,12 @@ export async function POST(req: Request) {
                     const radius = 100 + (i * 100);
                     pt = generateRandomNear(center, radius);
                 }
-
-                // Expand radius progressively for country fallback too
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 2000);
                 const check = await checkStreetView(pt.lat, pt.lng, searchRadius);
                 if (check.ok) {
                     const finalLat = check.lat || pt.lat;
                     const finalLng = check.lng || pt.lng;
 
-                    // 1. Check mathematical borders
                     if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
                         continue;
                     }
@@ -347,10 +335,9 @@ export async function POST(req: Request) {
                     let resolvedName = cname;
                     let resolvedCountry = cname;
 
-                    // 2. Strict Geocoding verification (Prevent Nepal/Mongolia leaks for China)
                     const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
                     if (!reverseLoc || reverseLoc.country !== ciso) {
-                        continue; // It physically belongs to an adjacent country
+                        continue;
                     }
                     resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || cname;
                     resolvedCountry = reverseLoc.countryLong || cname;

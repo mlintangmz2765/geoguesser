@@ -17,7 +17,7 @@ export function calculateScore(distanceKm: number, regionType: string = 'global'
     let score = Math.max(0, Math.round(params.maxScore * Math.exp(-distanceKm / params.decayKm)));
 
     if (hintUsed) {
-        score = Math.round(score * 0.7); // 30% penalty
+        score = Math.round(score * 0.7);
     }
 
     return score;

@@ -29,7 +29,7 @@ export const getDynamicRegionCenter = async (type: string, value: string, google
                 const location = result.geometry.location;
                 const viewport = result.geometry.viewport;
 
-                let zoom = 5; // Default for countries
+                let zoom = 5;
                 if (type === "province") zoom = 7;
                 if (type === "city") zoom = 11;
 
