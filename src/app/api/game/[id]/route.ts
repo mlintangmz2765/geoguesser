@@ -67,11 +67,42 @@ export async function GET(
             game: gameData,
             rounds,
             room: roomData,
-            opponent: opponentData
+            opponent: opponentData,
+            timeLeft: game.time_left
         });
     } catch (err) {
         console.error('Get game error:', err);
         return NextResponse.json({ error: 'Gagal mengambil data game' }, { status: 500 });
+    }
+}
+
+export async function PATCH(
+    req: Request,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    try {
+        const authHeader = req.headers.get('authorization');
+        if (!authHeader) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        const token = authHeader.split(' ')[1];
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
+
+        const { timeLeft, currentHint, hintUsed } = await req.json();
+        const { id: gameId } = await params;
+
+        if (timeLeft !== undefined) {
+            await db.query('UPDATE games SET time_left = ? WHERE id = ? AND user_id = ?', [timeLeft, gameId, decoded.id]);
+        }
+        if (currentHint !== undefined) {
+            await db.query('UPDATE games SET current_hint = ? WHERE id = ? AND user_id = ?', [currentHint, gameId, decoded.id]);
+        }
+        if (hintUsed !== undefined) {
+            await db.query('UPDATE games SET hint_used = ? WHERE id = ? AND user_id = ?', [hintUsed ? 1 : 0, gameId, decoded.id]);
+        }
+
+        return NextResponse.json({ success: true });
+    } catch (err) {
+        console.error('Patch game error:', err);
+        return NextResponse.json({ error: 'Gagal update timer' }, { status: 500 });
     }
 }
 

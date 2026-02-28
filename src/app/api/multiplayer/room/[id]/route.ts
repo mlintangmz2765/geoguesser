@@ -55,22 +55,19 @@ export async function DELETE(
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
         const { id: roomId } = await params;
-        const [rooms]: any = await db.query('SELECT * FROM multiplayer_rooms WHERE id = ?', [roomId]);
-        const room = rooms[0];
-        if (!room) return NextResponse.json({ error: 'Room tidak ditemukan' }, { status: 404 });
 
-        if (room.host_id !== decoded.id) {
-            return NextResponse.json({ error: "Hanya host yang dapat menghapus room" }, { status: 403 });
+        // Soft delete: only mark the current user's game in this room as deleted
+        // This allows the opponent to still see the room in their history
+        const [result]: any = await db.query(
+            'UPDATE games SET is_deleted = 1 WHERE room_id = ? AND user_id = ?',
+            [roomId, decoded.id]
+        );
+
+        if (result.affectedRows === 0) {
+            return NextResponse.json({ error: 'Data permainan tidak ditemukan' }, { status: 404 });
         }
 
-        const [games]: any = await db.query('SELECT id FROM games WHERE room_id = ?', [roomId]);
-        for (const g of games) {
-            await db.query('DELETE FROM rounds WHERE game_id = ?', [g.id]);
-        }
-        await db.query('DELETE FROM games WHERE room_id = ?', [roomId]);
-        await db.query('DELETE FROM multiplayer_rooms WHERE id = ?', [roomId]);
-
-        return NextResponse.json({ message: 'Room berhasil dihapus' });
+        return NextResponse.json({ message: 'Riwayat permainan berhasil dihapus dari daftar Anda' });
     } catch (err) {
         console.error('Delete room error:', err);
         return NextResponse.json({ error: 'Gagal menghapus room' }, { status: 500 });

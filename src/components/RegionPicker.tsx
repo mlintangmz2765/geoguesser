@@ -13,7 +13,8 @@ import {
     LayoutGrid,
     Map as MapIcon,
     Flag,
-    Layers
+    Layers,
+    Sparkles
 } from "lucide-react";
 
 export type RegionType = "global" | "continent" | "subcontinent" | "country" | "province" | "city";
@@ -31,6 +32,7 @@ interface RegionPickerProps {
         countryIso?: string;
         stateIso?: string;
         total_rounds: number;
+        hints_enabled: boolean;
     }) => void;
     creating: boolean;
     buttonLabel?: string;
@@ -39,6 +41,13 @@ interface RegionPickerProps {
 export default function RegionPicker({ onSelect, creating, buttonLabel = "MULAI PERMAINAN" }: RegionPickerProps) {
     const [activeTab, setActiveTab] = useState<RegionType>("global");
     const [totalRounds, setTotalRounds] = useState(5);
+    const [hintsEnabled, setHintsEnabled] = useState<boolean>(() => {
+        if (typeof window !== "undefined") {
+            const saved = localStorage.getItem("game_hints_enabled");
+            return saved !== null ? saved === "true" : true;
+        }
+        return true;
+    });
     const [continents, setContinents] = useState<Region[]>([]);
     const [subcontinents, setSubcontinents] = useState<Subregion[]>([]);
     const [countries, setCountries] = useState<Country[]>([]);
@@ -198,7 +207,8 @@ export default function RegionPicker({ onSelect, creating, buttonLabel = "MULAI 
             region_value,
             countryIso: selectedCountry?.iso2,
             stateIso: selectedState?.iso2,
-            total_rounds: totalRounds
+            total_rounds: totalRounds,
+            hints_enabled: hintsEnabled
         });
     };
 
@@ -340,6 +350,45 @@ export default function RegionPicker({ onSelect, creating, buttonLabel = "MULAI 
                                 {r}
                             </button>
                         ))}
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                        <div
+                            onClick={() => {
+                                const newState = !hintsEnabled;
+                                setHintsEnabled(newState);
+                                localStorage.setItem("game_hints_enabled", String(newState));
+                                window.dispatchEvent(new CustomEvent("settings-changed", {
+                                    detail: { hintsEnabled: newState }
+                                }));
+                            }}
+                            className={`flex items-center justify-between gap-4 px-6 py-3 rounded-2xl border transition-all cursor-pointer group ${hintsEnabled ? "bg-emerald-500/10 border-emerald-500/30" : "bg-black/40 border-slate-700/50 hover:border-slate-600"}`}
+                            title="Aktifkan bantuan petunjuk Pemandu"
+                        >
+                            <div className="flex items-center gap-3">
+                                <Sparkles className={`w-5 h-5 ${hintsEnabled ? "text-emerald-400" : "text-slate-600"}`} />
+                                <div className="flex flex-col text-left">
+                                    <span className={`text-[10px] font-black uppercase tracking-widest ${hintsEnabled ? "text-emerald-400" : "text-slate-500"}`}>Pemandu</span>
+                                    {hintsEnabled && <span className="text-[8px] font-bold text-emerald-500/60 uppercase tracking-tighter">-30% Skor</span>}
+                                </div>
+                            </div>
+                            <div className={`w-12 h-6 rounded-full p-1 relative transition-all ${hintsEnabled ? "bg-emerald-500" : "bg-slate-700"}`}>
+                                <motion.div
+                                    animate={{ x: hintsEnabled ? 24 : 0 }}
+                                    transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                                    className="w-4 h-4 bg-white rounded-full shadow-sm"
+                                />
+                            </div>
+                        </div>
+                        {hintsEnabled && (
+                            <motion.p
+                                initial={{ opacity: 0, y: -5 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="text-[9px] text-emerald-500/70 font-bold px-2 italic text-center md:text-left"
+                            >
+                                * Menggunakan petunjuk akan mengurangi skor ronde sebesar 30%.
+                            </motion.p>
+                        )}
                     </div>
                 </div>
                 <button

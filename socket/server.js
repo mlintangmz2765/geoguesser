@@ -3,7 +3,8 @@ const http = require("http");
 const mysql = require("mysql2/promise");
 const jwt = require("jsonwebtoken");
 const { v4: uuidv4 } = require("uuid");
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const httpServer = http.createServer();
 const io = new Server(httpServer, {
@@ -13,8 +14,11 @@ const io = new Server(httpServer, {
     }
 });
 
-if (!process.env.DB_HOST || !process.env.DB_USER || !process.env.DB_PASSWORD || !process.env.DB_NAME || !process.env.JWT_SECRET) {
-    console.error("FATAL: Missing required environment variables (DB_* or JWT_SECRET)");
+const requiredEnv = ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "JWT_SECRET"];
+const missingEnv = requiredEnv.filter(key => process.env[key] === undefined || process.env[key] === null);
+
+if (missingEnv.length > 0) {
+    console.error(`FATAL: Missing required environment variables: ${missingEnv.join(", ")}`);
     process.exit(1);
 }
 
@@ -37,17 +41,23 @@ function haversineDistance(lat1, lng1, lat2, lng2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function calculateScore(distanceKm, regionType = 'global') {
+function calculateScore(distanceKm, regionType = 'global', hintUsed = false) {
     const REGION_SCORING = {
         global: { maxScore: 5000, decayKm: 2000 },
-        continent: { maxScore: 4000, decayKm: 1000 },
-        subcontinent: { maxScore: 3000, decayKm: 500 },
-        country: { maxScore: 2500, decayKm: 300 },
-        state: { maxScore: 2000, decayKm: 150 },
-        city: { maxScore: 1500, decayKm: 50 },
+        continent: { maxScore: 3500, decayKm: 800 },
+        subcontinent: { maxScore: 2500, decayKm: 400 },
+        country: { maxScore: 1500, decayKm: 200 },
+        province: { maxScore: 1000, decayKm: 100 },
+        city: { maxScore: 500, decayKm: 25 },
     };
     const params = REGION_SCORING[regionType] || REGION_SCORING.global;
-    return Math.max(0, Math.round(params.maxScore * Math.exp(-distanceKm / params.decayKm)));
+    let score = Math.max(0, Math.round(params.maxScore * Math.exp(-distanceKm / params.decayKm)));
+
+    if (hintUsed) {
+        score = Math.round(score * 0.7); // 30% penalty
+    }
+
+    return score;
 }
 
 const roomStates = {};
@@ -89,7 +99,8 @@ io.on("connection", (socket) => {
                     totalRounds: room.total_rounds,
                     locations: JSON.parse(room.locations_json),
                     status: room.status,
-                    regionType: room.region_type || 'global'
+                    regionType: room.region_type || 'global',
+                    hintsEnabled: room.hints_enabled === 1 || room.hints_enabled === true
                 };
             }
 
@@ -143,12 +154,16 @@ io.on("connection", (socket) => {
                 const currentLoc = state.locations[state.currentRound];
                 const guessCount = Object.values(state.players).filter(p => p.guesses[state.currentRound]).length;
                 const totalScore = state.players[role].guesses.reduce((s, g) => s + (g?.score || 0), 0);
+                const elapsed = state.roundStartTime ? Math.floor((Date.now() - state.roundStartTime) / 1000) : 0;
+                const timeLeft = Math.max(0, 120 - elapsed);
+
                 socket.emit("game-start", {
                     round: state.currentRound + 1,
                     total_rounds: room.total_rounds,
                     location: { lat: currentLoc.lat, lng: currentLoc.lng },
                     confirmedCount: guessCount,
-                    totalScore
+                    totalScore,
+                    timeLeft
                 });
 
                 const otherRole = role === "host" ? "guest" : "host";
@@ -207,10 +222,12 @@ io.on("connection", (socket) => {
                 }
 
                 const firstLoc = state.locations[0];
+                state.roundStartTime = Date.now();
                 io.to(roomId.toString()).emit("game-start", {
                     round: 1,
                     total_rounds: room.total_rounds,
-                    location: { lat: firstLoc.lat, lng: firstLoc.lng }
+                    location: { lat: firstLoc.lat, lng: firstLoc.lng },
+                    timeLeft: 120
                 });
             }
         } catch (err) {
@@ -243,8 +260,18 @@ io.on("connection", (socket) => {
             }
 
             const actual = state.locations[state.currentRound];
-            const distance = haversineDistance(data.lat, data.lng, actual.lat, actual.lng);
-            const score = calculateScore(distance, state.regionType);
+            let distance = 0;
+            let score = 0;
+
+            const isInvalidGuess = data.lat === null || data.lng === null || isNaN(parseFloat(data.lat)) || isNaN(parseFloat(data.lng));
+
+            if (!isInvalidGuess) {
+                distance = haversineDistance(parseFloat(data.lat), parseFloat(data.lng), actual.lat, actual.lng);
+                score = calculateScore(distance, state.regionType, data.hintUsed);
+            } else {
+                distance = 0;
+                score = 0;
+            }
 
             await pool.query(`
         INSERT INTO rounds (game_id, round_number, location_name, guess_lat, guess_lng, actual_lat, actual_lng, distance_km, score)
@@ -265,6 +292,57 @@ io.on("connection", (socket) => {
         } catch (err) {
             console.error("Submit guess error:", err);
             socket.emit("error", { message: "Gagal menyimpan tebakan. Coba lagi." });
+        }
+    });
+
+    socket.on("toggle-hints", async (data) => {
+        try {
+            const roomId = socket.roomId;
+            if (!roomId || !roomStates[roomId]) return;
+            const state = roomStates[roomId];
+            if (state.players.host?.id !== socket.user.id) return;
+
+            state.hintsEnabled = data.enabled;
+            io.to(roomId.toString()).emit("hints-updated", { enabled: data.enabled });
+
+            await pool.query("UPDATE multiplayer_rooms SET hints_enabled = ? WHERE id = ?", [data.enabled ? 1 : 0, roomId]);
+        } catch (err) {
+            console.error("Toggle hints error:", err);
+        }
+    });
+
+    socket.on("player-relocate", async (data) => {
+        try {
+            const roomId = socket.roomId;
+            if (!roomId || !roomStates[roomId]) return;
+            const state = roomStates[roomId];
+
+            state.locations[state.currentRound] = {
+                ...state.locations[state.currentRound],
+                lat: data.location.lat,
+                lng: data.location.lng,
+                name: state.locations[state.currentRound].name || "Relocated Location"
+            };
+
+            io.to(roomId.toString()).emit("room-relocated", {
+                location: data.location
+            });
+
+            await pool.query("UPDATE multiplayer_rooms SET locations_json = ? WHERE id = ?", [
+                JSON.stringify(state.locations),
+                roomId
+            ]);
+
+            for (const r of ["host", "guest"]) {
+                if (state.players[r]?.gameId) {
+                    await pool.query("UPDATE games SET locations_json = ? WHERE id = ?", [
+                        JSON.stringify(state.locations),
+                        state.players[r].gameId
+                    ]);
+                }
+            }
+        } catch (err) {
+            console.error("Relocation error:", err);
         }
     });
 
@@ -373,6 +451,11 @@ io.on("connection", (socket) => {
         } else {
             const nextLoc = state.locations[state.currentRound];
             roundResult.next_location = { lat: nextLoc.lat, lng: nextLoc.lng };
+            state.roundStartTime = Date.now();
+            roundResult.timeLeft = 120;
+
+            await pool.query("UPDATE multiplayer_rooms SET current_hint = NULL WHERE id = ?", [roomId]);
+
             await pool.query("UPDATE games SET current_round = ?, total_score = ? WHERE id = ?", [state.currentRound, state.players.host.guesses.reduce((s, g) => s + g.score, 0), state.players.host.gameId]);
             await pool.query("UPDATE games SET current_round = ?, total_score = ? WHERE id = ?", [state.currentRound, state.players.guest.guesses.reduce((s, g) => s + g.score, 0), state.players.guest.gameId]);
             io.to(roomId.toString()).emit("round-result", roundResult);

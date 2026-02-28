@@ -1,87 +1,104 @@
 # GeoGuesser Web Application
 
-GeoGuesser adalah aplikasi berbasis web yang memungkinkan pengguna untuk menebak lokasi berdasarkan citra Google Street View. Aplikasi ini dikembangkan menggunakan framework Next.js 15 dan mendukung fitur multiplayer secara real-time.
+GeoGuesser adalah aplikasi berbasis web interaktif yang menantang pemain untuk menebak lokasi geografis dari seluruh dunia hanya dengan berbekal citra udara atau jalanan (Google Street View). Dibangun dengan fokus pada performa dan sinkronisasi *real-time*, aplikasi ini dikembangkan menggunakan framework Next.js 15 dan mendukung permainan baik secara Solo maupun Multiplayer kompetitif.
 
 ![Logo](public/geoguesser.png)
 
-## Spesifikasi Teknis
+## Spesifikasi Teknis Utama
 
-*   **Framework**: Next.js 15 (App Router)
-*   **Bahasa**: TypeScript
-*   **Styling**: Tailwind CSS
-*   **Real-time Communication**: Socket.IO
-*   **Database**: MySQL
-*   **Autentikasi**: JSON Web Token (JWT) & bcrypt
-*   **Data Geografis**: Integrasi Google Maps JavaScript API (Street View & Maps)
+* **Frontend**: Next.js 15 (App Router), React, Tailwind CSS, Framer Motion
+* **Backend**: Node.js, Socket.IO untuk komunikasi *real-time*
+* **Database**: MySQL dengan skema relasional teroptimasi
+* **Autentikasi**: JSON Web Token (JWT) yang aman dilengkapi *hashing* bcrypt
+* **Integrasi Pihak Ketiga**: Google Maps JavaScript API (Street View & Maps), Dukungan arsitektur AI modular (Google Gemini, OpenAI, dll.)
 
-## Dokumentasi Antarmuka
+## Fitur Unggulan
 
 | Halaman Autentikasi | Dashboard Utama |
 | :---: | :---: |
 | ![Login Page](public/screenshots/screenshot1.png) | ![Dashboard](public/screenshots/screenshot2.png) |
 
-## Fitur Utama
+* **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi sendirian atau berkompetisi langsung melawan pemain lain dalam satu arena secara seketika (*real-time*).
+* **Algoritma Klaster Dinamis**: Sistem koordinat dinamis memastikan rentang lokasi yang dipilih beragam—mulai dari skala Global hingga spesifik di tingkat Kota—sehingga kurva kesulitan dapat disesuaikan.
+* **Sistem Penilaian (Scoring)**: Kalkulasi skor berbasis eponensial (*decay function*) pada Haversine Formula, di mana presisi jarak tebakan sangat memengaruhi perolehan poin.
+* **Fitur AI Pemandu**: Integrasi opsional dengan model *Generative AI* untuk memberikan petunjuk deskriptif di tengah permainan, didukung dengan mekanisme penalti skor yang berimbang.
+* **Riwayat & Leaderboard**: Hasil pencapaian per ronde disimpan secara presisi dan dipetakan ke dalam papan peringkat global bergengsi.
 
-*   **Mode Permainan**: Tersedia pilihan mode Solo dan Multiplayer.
-*   **Sistem Penilaian Klaster**: Algoritma penghitungan skor yang dinamis berdasarkan radius wilayah yang dipilih (Global, Kontinen, Negara, atau Kota).
-*   **Sinkronisasi Multiplayer**: Menggunakan Socket.IO untuk memastikan seluruh pemain dalam satu ruangan melihat lokasi yang identik dan status progres yang sinkron.
-*   **Manajemen Riwayat**: Riwayat permainan disimpan di database dengan dukungan fitur *soft delete*.
-*   **Leaderboard Elektronik**: Peringkat pemain dihitung secara otomatis berdasarkan performa permainan yang tersimpan.
+## Prasyarat Lingkungan
 
-## Instalasi dan Konfigurasi
+Pastikan sistem atau server Anda sudah siap dengan modul berikut:
+* Node.js (v18.x atau lebih baru disarankan)
+* MySQL Server
+* PM2 (Opsional, sangat disarankan untuk *deployment* produksi)
 
-### 1. Inisialisasi Database
-Pastikan layanan MySQL telah berjalan, kemudian eksekusi skrip skema yang tersedia pada direktori `database/`:
+## Panduan Instalasi
 
-```bash
-mysql -u [username] -p [database_name] < database/schema.sql
-```
+1. **Persiapan Database**
+   Buat database baru di ekosistem MySQL Anda, lalu eksekusi *dump* skema yang tersedia:
+   ```bash
+   mysql -u username -p database_name < database/schema.sql
+   ```
 
-### 2. Pengaturan Variabel Lingkungan
-Salin file `.env.example` menjadi `.env` dan lengkapi parameter berikut:
+2. **Konfigurasi Environment**
+   Salin file konfigurasi bawaan `.env.example` ke `.env` lalu sesuaikan parameter kredensial Anda:
+   ```env
+   DB_HOST=localhost
+   DB_USER=your_db_username
+   DB_PASSWORD=your_db_password
+   DB_NAME=your_db_name
+   JWT_SECRET=your_jwt_secret_key
 
-```env
-DB_HOST=localhost
-DB_USER=geoguesser_user
-DB_PASSWORD=password_anda
-DB_NAME=geoguesser_final
-JWT_SECRET=input_secret_key_disini
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=input_api_key_google_maps
-```
+   # Konfigurasi Google Maps
+   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
 
-### 3. Instalasi Dependensi
-Jalankan perintah berikut untuk menginstal seluruh modul yang diperlukan:
+   # Integrasi AI Opsional
+   AI_PROVIDER=google # Opsi: google, openai, custom
+   AI_MODEL=gemini-flash-latest
+   AI_API_KEY=your_ai_api_key
+   ```
 
-```bash
-npm install
-```
+3. **Instalasi Dependensi**
+   Unduh semua dependensi paket *node modules* di *root directory*:
+   ```bash
+   npm install
+   ```
 
-### 4. Menjalankan Aplikasi
-Untuk menjalankan server pengembangan dan server socket secara bersamaan:
+4. **Menjalankan Server (Development)**
+   Gunakan perintah siap pakai berikut untuk menjalankan server Web (Next.js) dan server Socket.IO sekaligus:
+   ```bash
+   npm run dev:full
+   ```
+   Aplikasi Web (Next.js) dan modul *real-time* (Socket.IO) akan berjalan serentak. Anda dapat mengakses antarmuka melalui peramban pada alamat *host* yang telah Anda konfigurasi (secara *default* beroperasi pada *port* 3000).
 
-```bash
-npm run dev:full
-```
+## Deployment (Production)
 
-## Prosedur Deployment
+Kode sumber ini telah dilengkapi dengan beberapa metode *deployment* untuk mempermudah operasional server.
 
-Aplikasi ini siap digunakan pada lingkungan produksi (VPS) dengan bantuan PM2.
+### Opsi 1: Ekosistem PM2
 
-1.  Jalankan proses *build*:
-    ```bash
-    npm run build
-    ```
-2.  Inisialisasi aplikasi menggunakan file konfigurasi ekosistem:
-    ```bash
-    pm2 start ecosystem.config.js
-    ```
+1. *Compile* modul aplikasi Next.js:
+   ```bash
+   npm run build
+   ```
+2. Jalankan dan pertahankan *runtime* menggunakan ekosistem PM2:
+   ```bash
+   pm2 start ecosystem.config.js
+   ```
 
-## Keamanan Data
+### Opsi 2: Kontainer Docker (Direkomendasikan)
 
-*   **Enkripsi**: Password disimpan menggunakan hashing bcrypt.
-*   **Otorisasi**: Proteksi rute diimplementasikan pada sisi klien dan server menggunakan JWT.
-*   **SQL Injection Prevention**: Seluruh query database menggunakan metode *parameterized values*.
-*   **Security Headers**: Konfigurasi keamanan HTTP diatur melalui `next.config.ts`.
+Bila Anda menggunakan ekologi berbasis kontainer, layanan (*web* dan *socket*) dapat diisolasi dan dijalankan secara instan melalui Docker Compose:
+
+1. Pastikan Anda telah menyesuaikan file `.env`.
+2. Lakukan proses *built-up* dan eksekusi integrasi kontainer dengan memanggil:
+   ```bash
+   docker-compose up -d --build
+   ```
+Aplikasi secara terpusat akan dikemas (*containerized*) dan terekspos sesuai konfigurasi *port* yang diterapkan.
+
+## Keamanan & Arsitektur
+
+Kode telah disusun dengan prinsip keamanan solid: semua *password* mengalami *hashing* satu arah via bcrypt sebelum menyentuh lapisan *storage*. Komunikasi *stateful* antar-*client* dan *server* diamankan menggunakan kunci JWT berbasis waktu (TTL), dan seluruh kueri basis data memanfaatkan *parameterized binding* untuk mencegah eksploitasi SQL Injection.
 
 ---
-Repositori ini dikelola oleh [mlintangmz2765](https://github.com/mlintangmz2765/geoguesser).
+Dikembangkan secara mandiri oleh [mlintangmz2765](https://github.com/mlintangmz2765/geoguesser).

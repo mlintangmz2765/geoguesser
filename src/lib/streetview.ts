@@ -1,61 +1,48 @@
-export function findStreetView(
-    pano: any,
-    pos: { lat: number; lng: number },
-    google: any,
-    attempt = 0
-) {
-    const radii = [50000, 100000, 250000, 500000];
-    const svService = new google.maps.StreetViewService();
+export async function checkStreetView(lat: number, lng: number): Promise<{ ok: boolean; lat?: number; lng?: number }> {
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+        console.error("Google Maps API Key missing in environment");
+        return { ok: true };
+    }
 
-    const radius = attempt < radii.length ? radii[attempt] : radii[radii.length - 1];
-    const searchPos = attempt < radii.length
-        ? pos
-        : randomOffset(pos, 25 * (attempt + 1), attempt);
+    try {
+        const url = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}&source=outdoor&radius=1000`;
+        const res = await fetch(url);
+        const data = await res.json();
 
-    svService.getPanorama(
-        {
-            location: searchPos,
-            radius,
-            preference: google.maps.StreetViewPreference.BEST,
-            source: google.maps.StreetViewSource.OUTDOOR
-        },
-        (data: any, status: any) => {
-            if (status === 'OK' && data?.location?.latLng) {
-                pano.setPosition(data.location.latLng);
-                const heading = (pos.lat * 1000 + pos.lng * 1000) % 360;
-                pano.setPov({ heading, pitch: 0 });
-            } else if (attempt < 8) {
-                const offsetPos = randomOffset(pos, 25 * (attempt + 1), attempt);
-                return findStreetView(pano, offsetPos, google, attempt + 1);
-            } else {
-                const fallbacks = [
-                    { lat: 48.8584, lng: 2.2945 },
-                    { lat: 40.7580, lng: -73.9855 },
-                    { lat: 35.6762, lng: 139.6503 },
-                    { lat: -33.8568, lng: 151.2153 },
-                    { lat: 51.5014, lng: -0.1419 },
-                    { lat: -6.2088, lng: 106.8456 },
-                ];
-                const fallback = fallbacks[Math.floor((pos.lat + pos.lng) * 100) % fallbacks.length];
-                pano.setPosition(fallback);
-                pano.setPov({ heading: deterministicHeading(fallback.lat, fallback.lng), pitch: 0 });
-            }
+        if (data.status === "OK") {
+            return {
+                ok: true,
+                lat: data.location.lat,
+                lng: data.location.lng
+            };
         }
-    );
+
+        if (data.status === "OVER_QUERY_LIMIT" || data.status === "REQUEST_DENIED") {
+            console.error(`Street View API Error: ${data.status} - ${data.error_message || ''}`);
+        } else {
+            console.warn(`Street View not found for ${lat},${lng}: ${data.status}`);
+        }
+
+        return { ok: false };
+    } catch (err) {
+        console.error("Street View check error:", err);
+        return { ok: false };
+    }
 }
 
-function deterministicHeading(lat: number, lng: number): number {
-    const hash = Math.abs(Math.sin(lat * 12.9898 + lng * 78.233) * 43758.5453);
-    return (hash % 360);
-}
-
-function randomOffset(pos: { lat: number, lng: number }, kmRange: number, seed: number) {
-    const r = kmRange / 111.32;
-    const lat = pos.lat || 0;
-    const lng = pos.lng || 0;
-    const angle = ((seed + Math.abs(lat * 100) + Math.abs(lng * 100)) * 137.508) % 360;
-    const dist = r * (((seed + Math.floor(Math.abs(lat))) % 3 + 1) / 3);
-    const dlat = dist * Math.cos(angle * Math.PI / 180);
-    const dlng = dist * Math.sin(angle * Math.PI / 180) / Math.cos(lat * Math.PI / 180);
-    return { lat: lat + dlat, lng: lng + dlng };
+export function findStreetView(panorama: any, pos: { lat: number; lng: number }, google: any, callback: (pos: { lat: number; lng: number }) => void) {
+    const service = new google.maps.StreetViewService();
+    service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
+        if (status === 'OK' && data.location && data.location.latLng) {
+            const finalPos = {
+                lat: data.location.latLng.lat(),
+                lng: data.location.latLng.lng()
+            };
+            panorama.setPosition(finalPos);
+            callback(finalPos);
+        } else {
+            callback(pos);
+        }
+    });
 }

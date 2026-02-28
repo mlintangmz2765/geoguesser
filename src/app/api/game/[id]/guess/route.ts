@@ -13,7 +13,7 @@ export async function POST(
         const token = authHeader.split(' ')[1];
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
-        const { guess_lat, guess_lng } = await req.json();
+        const { guess_lat, guess_lng, hint_used } = await req.json();
         const { id: gameId } = await params;
 
         const [games]: any = await db.query('SELECT * FROM games WHERE id = ? AND user_id = ?', [gameId, decoded.id]);
@@ -27,8 +27,15 @@ export async function POST(
         if (roundIndex >= locs.length) return NextResponse.json({ error: 'Semua ronde sudah selesai' }, { status: 400 });
 
         const actual = locs[roundIndex];
-        const distance = haversineDistance(guess_lat, guess_lng, actual.lat, actual.lng);
-        const score = calculateScore(distance, game.region_type || 'global');
+        const isInvalidGuess = guess_lat === null || guess_lng === null || isNaN(parseFloat(guess_lat)) || isNaN(parseFloat(guess_lng));
+
+        let distance = 0;
+        let score = 0;
+
+        if (!isInvalidGuess) {
+            distance = haversineDistance(guess_lat, guess_lng, actual.lat, actual.lng);
+            score = calculateScore(distance, game.region_type || 'global', hint_used);
+        }
 
         await db.query(`
       INSERT INTO rounds (game_id, round_number, location_name, guess_lat, guess_lng, actual_lat, actual_lng, distance_km, score)
@@ -39,7 +46,7 @@ export async function POST(
         const newTotalScore = game.total_score + score;
         const isFinished = newRound >= game.total_rounds;
 
-        await db.query('UPDATE games SET current_round = ?, total_score = ?, status = ? WHERE id = ?',
+        await db.query('UPDATE games SET current_round = ?, total_score = ?, status = ?, time_left = 120 WHERE id = ?',
             [newRound, newTotalScore, isFinished ? 'finished' : 'active', game.id]);
 
         const response: any = {

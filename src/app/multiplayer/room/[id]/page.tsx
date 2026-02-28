@@ -17,7 +17,10 @@ import {
     Trash2,
     Copy,
     ChevronDown,
-    ChevronUp
+    ChevronUp,
+    Timer,
+    Sparkles,
+    Settings
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getSocket, disconnectSocket } from "@/lib/socket";
@@ -26,7 +29,9 @@ import { useToast } from "@/components/Toast";
 import Compass from "@/components/Compass";
 import { getDynamicRegionCenter } from "@/lib/map-utils";
 import { useConfirm } from "@/components/ConfirmModal";
-import { REGION_SCORING } from "@/lib/scoring";
+import { REGION_SCORING, getFeedbackMessage } from "@/lib/scoring";
+import MusicPlayer from "@/components/MusicPlayer";
+import SettingsModal from "@/components/SettingsModal";
 
 declare global {
     interface Window {
@@ -70,12 +75,30 @@ export default function MultiplayerRoom() {
     const [result, setResult] = useState<any>(null);
     const [summary, setSummary] = useState<any>(null);
     const [mapExpanded, setMapExpanded] = useState(false);
+    const [timeLeft, setTimeLeft] = useState(120);
+    const [timerActive, setTimerActive] = useState(false);
+    const [hint, setHint] = useState<string | null>(null);
+    const [loadingHint, setLoadingHint] = useState(false);
+    const [hintsEnabled, setHintsEnabled] = useState<boolean>(() => {
+        if (typeof window !== "undefined") {
+            const saved = localStorage.getItem("game_hints_enabled");
+            return saved !== null ? saved === "true" : true;
+        }
+        return true;
+    });
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [myGameId, setMyGameId] = useState<string | null>(null);
+    const [hintUsedInRound, setHintUsedInRound] = useState(false);
+    const mapRef = useRef<any>(null);
+    const markerRef = useRef<any>(null);
 
     const streetviewRef = useRef<HTMLDivElement>(null);
 
 
     const guessMapCallback = useCallback((node: HTMLDivElement | null) => {
         if (node && window.google && googleReady) {
+            if (mapRef.current) return;
+
             const map = new window.google.maps.Map(node, {
                 center: { lat: 20, lng: 0 },
                 zoom: 2,
@@ -88,12 +111,12 @@ export default function MultiplayerRoom() {
 
             map.addListener('click', (e: any) => {
                 const clickPos = { lat: e.latLng.lat(), lng: e.latLng.lng() };
-                setGuessMarker((prev: any) => {
-                    if (prev) {
-                        prev.setPosition(clickPos);
-                        return prev;
-                    }
-                    const marker = new window.google.maps.Marker({
+
+                if (markerRef.current) {
+                    markerRef.current.setPosition(clickPos);
+                    if (markerRef.current.getMap() !== map) markerRef.current.setMap(map);
+                } else {
+                    markerRef.current = new window.google.maps.Marker({
                         position: clickPos,
                         map: map,
                         icon: {
@@ -107,10 +130,14 @@ export default function MultiplayerRoom() {
                         draggable: true,
                         animation: window.google.maps.Animation.DROP
                     });
-                    return marker;
-                });
+                }
+                setGuessMarker(markerRef.current);
             });
+
+            mapRef.current = map;
             setGuessMap(map);
+        } else if (!node) {
+            mapRef.current = null;
         }
     }, [googleReady]);
 
@@ -125,10 +152,25 @@ export default function MultiplayerRoom() {
 
     useEffect(() => {
         init();
+
+        const handleSettings = (e: any) => {
+            if (e.detail.hintsEnabled !== undefined) {
+                setHintsEnabled(e.detail.hintsEnabled);
+            }
+        };
+        window.addEventListener("settings-changed", handleSettings);
+
         return () => {
             disconnectSocket();
+            window.removeEventListener("settings-changed", handleSettings);
         };
     }, [id]);
+
+    useEffect(() => {
+        if (hintsEnabled && !hint && !loadingHint && gameStarted && !result && !summary) {
+            fetchHint();
+        }
+    }, [hintsEnabled, gameStarted, roundInfo?.number, roundInfo?.location, result, summary]);
 
     const init = async () => {
         try {
@@ -141,7 +183,11 @@ export default function MultiplayerRoom() {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
 
-            if (data.room.status === "finished") {
+            let user = JSON.parse(localStorage.getItem("user") || "{}");
+            let amHost = data.room.host_id === user.id;
+            const myGame = amHost ? data.host.game : data.guest?.game;
+
+            if (data.room.status === "finished" || (myGame && myGame.status === "finished")) {
                 const hostScore = data.host.game?.total_score || 0;
                 const guestScore = data.guest?.game?.total_score || 0;
                 const winner = hostScore > guestScore
@@ -151,17 +197,24 @@ export default function MultiplayerRoom() {
                 setSummary({
                     winner,
                     host: { username: data.room.host_username, total_score: hostScore, rounds: data.host.rounds },
-                    guest: { username: data.room.guest_username, total_score: guestScore, rounds: data.guest.rounds }
+                    guest: { username: data.room.guest_username, total_score: guestScore, rounds: data.guest?.rounds || [] }
                 });
                 setRoom(data.room);
+                setMyRole(amHost ? "host" : "guest");
+                setIsHost(amHost);
                 setLoading(false);
                 return;
             }
 
             setRoom(data.room);
 
-            const user = JSON.parse(localStorage.getItem("user") || "{}");
-            const amHost = data.room.host_id === user.id;
+            if (data.room.hints_enabled !== undefined) {
+                const dbEnabled = data.room.hints_enabled === 1 || data.room.hints_enabled === true;
+                if (dbEnabled) setHintsEnabled(true);
+            }
+
+            user = JSON.parse(localStorage.getItem("user") || "{}");
+            amHost = data.room.host_id === user.id;
             setIsHost(amHost);
             setMyRole(amHost ? "host" : "guest");
 
@@ -203,22 +256,50 @@ export default function MultiplayerRoom() {
                 setRoundInfo({ number: startData.round, total: startData.total_rounds, score: startData.totalScore || 0, location: loc });
                 setConfirmedCount(startData.confirmedCount || 0);
                 loadGoogleMaps(loc);
+
+                setTimeLeft(startData.timeLeft || 120);
+                setTimerActive(true);
+
+                // Load individual game state if available
+                const myGame = amHost ? data.host.game : data.guest.game;
+                if (myGame) {
+                    setMyGameId(myGame.id);
+                    if (myGame.current_hint) setHint(myGame.current_hint);
+                    if (myGame.hint_used) setHintUsedInRound(myGame.hint_used === 1 || myGame.hint_used === true);
+                }
+            });
+
+            s.on("room-relocated", (data: any) => {
+                const newLoc = { lat: parseFloat(data.location.lat), lng: parseFloat(data.location.lng) };
+                setRoundInfo((prev: any) => ({
+                    ...prev,
+                    location: newLoc
+                }));
+                if (panorama && window.google) {
+                    panorama.setPosition(newLoc);
+                    findStreetView(panorama, newLoc, window.google, () => {
+                    });
+                }
             });
 
             s.on("opponent-guessed", (data: any) => {
                 setConfirmedCount(data.guessCount || 1);
             });
 
-            s.on("round-result", (data: any) => {
-                setResult(data);
+            s.on("round-result", (resultData: any) => {
+                setResult(resultData);
                 const user = JSON.parse(localStorage.getItem("user") || "{}");
-                const myRole = data.host.username === user.username ? "host" : "guest";
                 setRoundInfo((prev: any) => ({
                     ...prev,
-                    score: prev.score + data[myRole].score
+                    score: resultData.host.username === user.username ? resultData.host.total_score : resultData.guest.total_score
                 }));
                 setConfirmedCount(0);
                 setSubmitting(false);
+                if (resultData.game_over) {
+                    setSummary(resultData.final);
+                } else {
+                    setTimeLeft(resultData.timeLeft || 120);
+                }
             });
 
             s.on("opponent-disconnected", (data: any) => {
@@ -247,10 +328,10 @@ export default function MultiplayerRoom() {
     const loadGoogleMaps = (location: any) => {
         if (!window.google) {
             const script = document.createElement("script");
-            script.src = `https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}`;
+            script.src = `https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&loading=async&callback=initMap`;
+            (window as any).initMap = () => setGoogleReady(true);
             script.async = true;
             script.defer = true;
-            script.onload = () => setGoogleReady(true);
             document.head.appendChild(script);
         } else {
             setGoogleReady(true);
@@ -261,12 +342,13 @@ export default function MultiplayerRoom() {
         if (googleReady && gameStarted && roundInfo?.location && !panorama && streetviewRef.current) {
             initGameUI(roundInfo.location);
         }
-    }, [googleReady, gameStarted, roundInfo, panorama]);
+    }, [googleReady, gameStarted, roundInfo?.location, panorama, streetviewRef.current]);
 
     const initGameUI = (location: any) => {
         const pos = { lat: parseFloat(location.lat), lng: parseFloat(location.lng) };
         if (streetviewRef.current) {
             const pano = new window.google.maps.StreetViewPanorama(streetviewRef.current, {
+                position: pos,
                 pov: { heading: Math.random() * 360, pitch: 0 },
                 zoom: 0,
                 addressControl: false,
@@ -284,7 +366,11 @@ export default function MultiplayerRoom() {
             });
 
             setPanorama(pano);
-            findStreetView(pano, pos, window.google);
+            findStreetView(pano, pos, window.google, (finalPos) => {
+                if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
+                    socket.emit("player-relocate", { location: finalPos });
+                }
+            });
         }
     };
 
@@ -295,12 +381,19 @@ export default function MultiplayerRoom() {
         }
     };
 
+    const handleToggleHints = () => {
+        const newState = !hintsEnabled;
+        setHintsEnabled(newState);
+        localStorage.setItem("game_hints_enabled", String(newState));
+        showToast(`Pemandu ${newState ? "Diaktifkan" : "Dinonaktifkan"}`, "info");
+    };
+
     const handleConfirmGuess = () => {
         if (!guessMarker || submitting || !socket) return;
         setSubmitting(true);
         setConfirmedCount(prev => Math.min(prev + 1, players.length));
         const pos = { lat: guessMarker.getPosition().lat(), lng: guessMarker.getPosition().lng() };
-        socket.emit("submit-guess", pos);
+        socket.emit("submit-guess", { ...pos, hintUsed: hintUsedInRound });
     };
 
     const [triggerNext, setTriggerNext] = useState(false);
@@ -312,6 +405,31 @@ export default function MultiplayerRoom() {
             setTriggerNext(false);
         }
     }, [triggerNext, result]);
+
+    useEffect(() => {
+        let timer: any;
+        if (timerActive && timeLeft > 0 && !result && !summary) {
+            timer = setInterval(() => {
+                setTimeLeft(prev => prev - 1);
+            }, 1000);
+        } else if (timeLeft === 0 && timerActive && !result && !summary) {
+            handleAutoConfirm();
+        }
+        return () => clearInterval(timer);
+    }, [timerActive, timeLeft, result, summary]);
+
+    const handleAutoConfirm = () => {
+        setTimerActive(false);
+        if (guessMarker) {
+            handleConfirmGuess();
+        } else {
+            if (socket) {
+                // Submit null to record 0 points and no confusing marker
+                socket.emit("submit-guess", { lat: null, lng: null });
+                setSubmitting(true);
+            }
+        }
+    };
 
     useEffect(() => {
         if (triggerSummary && result) {
@@ -341,12 +459,25 @@ export default function MultiplayerRoom() {
         }));
 
         setResult(null);
-        if (guessMarker) guessMarker.setMap(null);
-        setGuessMarker(null);
+        setGuessMarker((prev: any) => {
+            if (prev) prev.setMap(null);
+            if (markerRef.current) markerRef.current.setMap(null);
+            markerRef.current = null;
+            return null;
+        });
         setSubmitting(false);
         setConfirmedCount(0);
+        setHint(null);
+        setHintUsedInRound(false);
 
-        if (panorama && window.google) findStreetView(panorama, nextLoc, window.google);
+        setTimeLeft(120);
+        setTimerActive(true);
+
+        if (panorama && window.google) {
+            findStreetView(panorama, nextLoc, window.google, (finalPos) => {
+                // No need to sync here as next round is already started with common coords
+            });
+        }
         if (guessMap && window.google) {
             getDynamicRegionCenter(
                 room?.region_type || "global",
@@ -364,6 +495,47 @@ export default function MultiplayerRoom() {
         if (socket && isHost) {
             showToast("Mengirim perintah paksa selesaikan...", "info");
             socket.emit("force-skip-round");
+        }
+    };
+
+    const fetchHint = async () => {
+        if (!roundInfo?.location || loadingHint) return;
+        setLoadingHint(true);
+        try {
+            const token = localStorage.getItem("token");
+            const res = await fetch("/api/ai/hint", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    location: { name: "Multiplayer Location", ...roundInfo.location },
+                    roomId: id,
+                    region: room ? { type: room.region_type, value: room.region_value } : undefined
+                })
+            });
+            const data = await res.json();
+            if (data.hint) {
+                setHint(data.hint);
+                setHintUsedInRound(true);
+                if (myGameId) {
+                    const token2 = localStorage.getItem("token");
+                    await fetch(`/api/game/${myGameId}`, {
+                        method: "PATCH",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${token2}`
+                        },
+                        body: JSON.stringify({ currentHint: data.hint, hintUsed: true })
+                    });
+                }
+            }
+        } catch (err) {
+            console.error("Hint error:", err);
+            showToast("Gagal memanggil Pemandu.", "error");
+        } finally {
+            setLoadingHint(false);
         }
     };
 
@@ -418,7 +590,7 @@ export default function MultiplayerRoom() {
                                 >
                                     {players.length}
                                 </motion.div>
-                                <p className="text-xl font-black uppercase tracking-widest text-primary">Pemain Bergabung</p>
+                                <p className="text-xl font-black uppercase tracking-widest text-emerald-400">Pemain Bergabung</p>
                             </div>
 
                             <div className="space-y-4">
@@ -452,6 +624,33 @@ export default function MultiplayerRoom() {
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
+                            </div>
+
+                            {/* Hint Toggle for Host */}
+                            <div className="flex flex-col items-center gap-4 bg-white/5 border border-white/10 p-6 rounded-[2rem]">
+                                <div className="flex items-center gap-3">
+                                    <Sparkles className={`w-5 h-5 ${hintsEnabled ? "text-emerald-400" : "text-slate-500"}`} />
+                                    <span className="text-sm font-black uppercase tracking-widest text-white">Pemandu</span>
+                                </div>
+                                <div className="flex items-center gap-4">
+                                    <span className={`text-[10px] font-bold ${!hintsEnabled ? "text-white" : "text-slate-500"}`}>MATI</span>
+                                    <button
+                                        onClick={handleToggleHints}
+                                        className={`w-12 h-6 shrink-0 rounded-full p-1 relative transition-colors ${hintsEnabled ? "bg-emerald-500" : "bg-slate-700"}`}
+                                    >
+                                        <motion.div
+                                            animate={{ x: hintsEnabled ? 24 : 0 }}
+                                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                                            className="w-4 h-4 bg-white rounded-full shadow-sm"
+                                        />
+                                    </button>
+                                    <span className={`text-[10px] font-bold ${hintsEnabled ? "text-white" : "text-slate-500"}`}>AKTIF</span>
+                                </div>
+                                <p className="text-[10px] text-slate-500 font-medium text-center">
+                                    {hintsEnabled
+                                        ? "Anda akan melihat Pemandu (Penalti skor 30%)."
+                                        : "Pemandu dinonaktifkan."}
+                                </p>
                             </div>
                         </div>
 
@@ -523,28 +722,44 @@ export default function MultiplayerRoom() {
                             <div className="flex items-center justify-between gap-4">
                                 <HUDCard label="Ronde" value={`${roundInfo?.number || 1} / ${roundInfo?.total || 5}`} icon={<NavIcon className="w-4 h-4" />} />
                                 <div className="flex flex-col items-center gap-2">
-                                    <div className="bg-primary/90 backdrop-blur-md px-10 py-4 rounded-3xl border border-white/20 shadow-2xl pointer-events-auto">
+                                    <div className="bg-emerald-500/90 backdrop-blur-md px-10 py-4 rounded-3xl border border-white/20 shadow-2xl pointer-events-auto">
                                         <div className="text-[10px] font-black uppercase tracking-[0.2em] text-white/60 mb-1 text-center">Total Skor</div>
                                         <div className="text-3xl font-black tracking-tighter text-white tabular-nums text-center">
                                             {(roundInfo?.score || 0).toLocaleString("id-ID")}
                                         </div>
                                     </div>
                                     <AnimatePresence>
-                                        <motion.div
-                                            initial={{ opacity: 0, y: -10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-2 ${confirmedCount === players.length ? "bg-emerald-500 text-slate-950" : "bg-blue-500 text-white"
-                                                }`}
-                                        >
-                                            <CheckCircle2 className="w-3 h-3" />
-                                            {confirmedCount}/{players.length} Selesai
-                                        </motion.div>
+                                        <div className="flex flex-col items-center gap-2">
+                                            {timerActive && (
+                                                <motion.div
+                                                    initial={{ scale: 0.8, opacity: 0 }}
+                                                    animate={{ scale: 1, opacity: 1 }}
+                                                    className={`flex items-center gap-2 px-4 py-2 rounded-full border backdrop-blur-md pointer-events-auto ${timeLeft <= 10 ? "bg-red-500/80 border-red-400 animate-pulse text-white" : "bg-black/60 border-white/20 text-white"
+                                                        }`}
+                                                >
+                                                    <Timer className="w-4 h-4" />
+                                                    <span className="text-sm font-black tabular-nums">
+                                                        {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
+                                                    </span>
+                                                </motion.div>
+                                            )}
+
+                                            <motion.div
+                                                initial={{ opacity: 0, y: -10 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-2 ${confirmedCount === players.length ? "bg-emerald-500 text-slate-950" : "bg-blue-500 text-white"
+                                                    }`}
+                                            >
+                                                <CheckCircle2 className="w-3 h-3" />
+                                                {confirmedCount}/{players.length} Selesai
+                                            </motion.div>
+                                        </div>
                                     </AnimatePresence>
                                 </div>
                                 <HUDCard
                                     label="Pemain"
                                     value={`${players.length} Peserta`}
-                                    icon={<Users className="w-4 h-4 text-primary" />}
+                                    icon={<Users className="w-4 h-4 text-emerald-400" />}
                                     onClick={() => setShowPlayers(true)}
                                     clickable
                                 />
@@ -561,16 +776,42 @@ export default function MultiplayerRoom() {
                         </div>
                     )}
 
-                    <div ref={streetviewRef} className="flex-1 w-full h-full" />
+                    <div ref={streetviewRef} className="flex-1 w-full h-full relative z-0" />
 
-                    <div className="absolute right-6 top-24 z-30">
+                    <div className="absolute right-6 top-24 z-50">
                         <Compass heading={heading} />
                     </div>
+
+                    <AnimatePresence>
+                        {hintsEnabled && (hint || loadingHint) && !result && !summary && gameStarted && (
+                            <motion.div
+                                initial={{ opacity: 0, x: -20 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: -20 }}
+                                className="absolute left-6 top-32 z-50 max-w-sm"
+                            >
+                                <div className="bg-black/60 backdrop-blur-xl p-6 rounded-[2.5rem] border border-white/10 shadow-2xl relative overflow-hidden group">
+                                    <div className="absolute top-0 right-0 p-4 opacity-20">
+                                        {loadingHint ? <Loader2 className="w-8 h-8 animate-spin text-emerald-400" /> : <Sparkles className="w-8 h-8 text-emerald-400" />}
+                                    </div>
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <div className="p-2 bg-emerald-500/10 rounded-xl">
+                                            <Sparkles className="w-4 h-4 text-emerald-400" />
+                                        </div>
+                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">Pemandu</span>
+                                    </div>
+                                    <p className={`text-sm font-medium leading-relaxed ${loadingHint ? "text-slate-500 animate-pulse" : "text-white/90"}`}>
+                                        {loadingHint ? "Sedang mencari petunjuk..." : `"${hint}"`}
+                                    </p>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
 
                     <motion.div
                         initial={{ y: 200, opacity: 0 }}
                         animate={(!result && !summary && gameStarted) ? { y: 0, opacity: 1, pointerEvents: "auto" } : { y: 200, opacity: 0, pointerEvents: "none" }}
-                        className={`absolute right-6 bottom-6 z-30 transition-all duration-500 ${mapExpanded ? "w-[400px] h-[300px] md:w-[600px] md:h-[450px]" : "w-[300px] h-[200px]"}`}
+                        className={`absolute right-6 bottom-6 z-50 transition-all duration-500 ${mapExpanded ? "w-[400px] h-[300px] md:w-[600px] md:h-[450px]" : "w-[300px] h-[200px]"}`}
                     >
                         <div className="relative w-full h-full glass rounded-[2.5rem] border border-white/20 overflow-hidden shadow-2xl">
                             <div ref={guessMapCallback} className="w-full h-full" />
@@ -581,7 +822,7 @@ export default function MultiplayerRoom() {
                                 <button
                                     disabled={!guessMarker || submitting}
                                     onClick={handleConfirmGuess}
-                                    className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${guessMarker ? "bg-primary text-primary-foreground" : "bg-black/60 text-white/30"}`}
+                                    className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${guessMarker ? "bg-emerald-500 text-slate-950" : "bg-black/60 text-white/30"}`}
                                 >
                                     {submitting ? "MENUNGGU LAWAN..." : "KONFIRMASI TEBAKAN"}
                                 </button>
@@ -610,14 +851,37 @@ export default function MultiplayerRoom() {
                                                 <div>
                                                     <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
                                                     <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
+                                                    <p className="mt-2 text-xl font-black text-emerald-400 italic tracking-tighter">
+                                                        {getFeedbackMessage(result[myRole].score, room?.region_type || 'global', hintUsedInRound, result[myRole].distance_km)}
+                                                    </p>
                                                 </div>
+                                                {hint && (
+                                                    <div className="space-y-1">
+                                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Pemandu</p>
+                                                        <p className="text-sm font-medium leading-relaxed text-white/90 italic">
+                                                            "{hint}"
+                                                        </p>
+                                                    </div>
+                                                )}
                                             </div>
 
-                                            <div className="space-y-3">
-                                                <ResultStatCard label="Jarak" value={result[myRole].distance_km === null ? "Tidak menebak" : `${result[myRole].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`} />
-                                                <div className="h-px bg-white/10 my-4" />
+                                            <div className="space-y-4">
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <ResultStatCard
+                                                        label="Jarak Anda"
+                                                        value={result[myRole].distance_km === null ? "-" : `${result[myRole].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
+                                                    />
+                                                    <ResultStatCard
+                                                        label="Skor Ronde"
+                                                        value={result[myRole].score === 0 ? "0" : `+${result[myRole].score.toLocaleString("id-ID")}`}
+                                                        color="emerald"
+                                                    />
+                                                </div>
+
+                                                <div className="h-px bg-white/10 my-2" />
+
                                                 <ResultStatCard
-                                                    label={`Lawan (${players.find(p => p.username !== JSON.parse(localStorage.getItem("user") || "{}").username)?.username})`}
+                                                    label={`${players.find(p => p.username !== JSON.parse(localStorage.getItem("user") || "{}").username)?.username}`}
                                                     value={result[myRole === "host" ? "guest" : "host"].distance_km === null ? "Tidak menebak" : `+${result[myRole === "host" ? "guest" : "host"].score.toLocaleString("id-ID")}`}
                                                     subtext={result[myRole === "host" ? "guest" : "host"].distance_km === null ? undefined : `${result[myRole === "host" ? "guest" : "host"].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
                                                 />
@@ -658,6 +922,18 @@ export default function MultiplayerRoom() {
                             </motion.div>
                         )}
                     </AnimatePresence>
+
+                    {gameStarted && !result && !summary && (
+                        <div className="absolute left-6 bottom-6 flex flex-col gap-4 z-[60]">
+                            <button
+                                onClick={() => setSettingsOpen(true)}
+                                className="w-14 h-14 bg-black/60 backdrop-blur-md border border-white/10 rounded-2xl flex items-center justify-center text-white/40 hover:text-white hover:scale-110 active:scale-95 transition-all shadow-xl"
+                                title="Pengaturan"
+                            >
+                                <Settings className="w-6 h-6" />
+                            </button>
+                        </div>
+                    )}
                 </>
             )}
 
@@ -666,9 +942,9 @@ export default function MultiplayerRoom() {
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="absolute inset-0 z-[110] bg-[#020617] flex items-center justify-center p-6 overflow-y-auto"
+                        className="absolute inset-0 z-[110] bg-[#020617] flex flex-col items-center p-6 overflow-y-auto"
                     >
-                        <div className="max-w-4xl w-full text-center space-y-12">
+                        <div className="max-w-5xl w-full text-center space-y-12 py-12 flex flex-col items-center">
                             <motion.div
                                 initial={{ scale: 0.5, y: 20 }}
                                 animate={{ scale: 1, y: 0 }}
@@ -678,201 +954,214 @@ export default function MultiplayerRoom() {
                             </motion.div>
                             <div className="space-y-4">
                                 <h2 className="text-7xl font-black tracking-tighter uppercase italic drop-shadow-[0_0_30px_rgba(255,255,255,0.1)]">Game Selesai!</h2>
-                                {room && (
-                                    <p className="text-slate-500 font-bold uppercase tracking-widest text-lg">
-                                        Poin Maksimal: {((REGION_SCORING[room.region_type]?.maxScore || 5000) * (room.total_rounds || 5)).toLocaleString("id-ID")}
-                                    </p>
-                                )}
-                                <p className="text-emerald-400 text-3xl font-black uppercase tracking-widest bg-emerald-500/10 inline-block px-10 py-3 rounded-2xl border border-emerald-500/20 drop-shadow-[0_0_15px_rgba(52,211,153,0.3)]">
-                                    {summary.winner === "Seri!" ? "HASIL SERI!" : `PEMENANG: ${summary.winner}`}
-                                </p>
+
+                                <p className="text-2xl font-black text-emerald-400 uppercase tracking-[0.5em]">Pemenang: {summary.winner}</p>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                <SummaryPlayerCard username={summary.host.username} score={summary.host.total_score} isWinner={summary.winner === summary.host.username} role="HOST" />
-                                <SummaryPlayerCard username={summary.guest.username} score={summary.guest.total_score} isWinner={summary.winner === summary.guest.username} role="GUEST" />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                                <SummaryPlayerCard
+                                    username={summary.host.username}
+                                    score={summary.host.total_score}
+                                    isWinner={summary.winner === summary.host.username}
+                                    role="host"
+                                    rounds={summary.host.rounds}
+                                />
+                                <SummaryPlayerCard
+                                    username={summary.guest.username}
+                                    score={summary.guest.total_score}
+                                    isWinner={summary.winner === summary.guest.username}
+                                    role="guest"
+                                    rounds={summary.guest.rounds}
+                                />
                             </div>
 
-                            <div className="bg-white/5 border border-white/10 rounded-[2.5rem] overflow-hidden backdrop-blur-xl">
-                                <div className="bg-white/5 px-8 py-5 border-b border-white/10 flex items-center justify-between">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-white/30 truncate max-w-[100px]">{summary.host.username}</div>
-                                    <h3 className="text-base font-black uppercase tracking-[0.3em] italic text-emerald-400">Detail Ronde</h3>
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-white/30 text-right truncate max-w-[100px]">{summary.guest.username}</div>
-                                </div>
-                                <div className="divide-y divide-white/10">
-                                    {(summary.host.rounds || []).map((hr: any, idx: number) => {
-                                        const gr = summary.guest.rounds ? summary.guest.rounds[idx] : null;
-                                        return (
-                                            <div key={idx} className="px-8 py-6 grid grid-cols-[1fr_auto_1fr] items-center gap-10 hover:bg-white/5 transition-colors group">
-                                                <div className="text-left">
-                                                    <div className="text-3xl font-black text-white group-hover:text-emerald-400 transition-colors">{hr.score.toLocaleString("id-ID")}</div>
-                                                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1">Poin</div>
-                                                </div>
-                                                <div className="flex flex-col items-center">
-                                                    <div className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-[10px] font-black text-white/40 mb-2">
-                                                        {idx + 1}
-                                                    </div>
-                                                    <div className="text-[10px] font-bold text-white/60 uppercase tracking-widest text-center truncate max-w-[150px]">{hr.location_name}</div>
-                                                </div>
-                                                <div className="text-right">
-                                                    <div className="text-3xl font-black text-white group-hover:text-emerald-400 transition-colors">
-                                                        {gr ? gr.score.toLocaleString("id-ID") : "-"}
-                                                    </div>
-                                                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1">Poin</div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                            <div className="flex justify-center pt-8">
+                                <button
+                                    onClick={() => window.location.href = "/multiplayer"}
+                                    className="bg-emerald-500 text-slate-950 px-12 py-5 rounded-[2rem] font-black text-xl flex items-center gap-4 transition-all shadow-2xl shadow-emerald-500/30 hover:scale-105 active:scale-95"
+                                >
+                                    KEMBALI KE LOBBY
+                                </button>
                             </div>
-
-                            <button
-                                onClick={() => window.location.href = "/dashboard"}
-                                className="bg-white text-slate-950 px-16 py-6 rounded-[2.5rem] font-black text-2xl shadow-2xl hover:scale-105 active:scale-95 transition-all"
-                            >
-                                KEMBALI KE DASHBOARD
-                            </button>
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            <AnimatePresence>
-                {gameStarted && showPlayers && (
-                    <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6">
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="glass max-w-md w-full rounded-[2.5rem] border border-white/20 p-8 space-y-6"
-                        >
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-xl font-black uppercase tracking-widest italic">Daftar Peserta</h3>
-                                <button onClick={() => setShowPlayers(false)} className="text-slate-500 hover:text-white transition-colors">
-                                    <ChevronUp className="w-6 h-6" />
-                                </button>
-                            </div>
-                            <div className="space-y-4">
-                                {players.map((p, i) => (
-                                    <PlayerLobbyCard
-                                        key={i}
-                                        username={p.username}
-                                        role={p.role}
-                                        isMe={p.username === JSON.parse(localStorage.getItem("user") || "{}").username}
-                                        ready={true}
-                                    />
-                                ))}
-                            </div>
-                            <button
-                                onClick={() => setShowPlayers(false)}
-                                className="w-full py-4 rounded-2xl bg-white/10 hover:bg-white/20 font-black text-xs uppercase tracking-[0.2em] transition-all text-white"
-                            >
-                                TUTUP
-                            </button>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
+            <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+            <MusicPlayer playing={!result && !summary} />
         </div>
     );
 }
 
-function PlayerLobbyCard({ username, role, isMe, ready }: any) {
-    return (
-        <div className={`p-6 rounded-3xl border flex items-center justify-between transition-all ${ready ? "bg-emerald-500/10 border-emerald-500/30" : "bg-white/5 border-white/10"}`}>
+const PlayerLobbyCard = ({ username, role, isMe, ready }: any) => (
+    <div className={`p-6 rounded-3xl border transition-all ${ready ? "bg-emerald-500/10 border-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.1)]" : "bg-white/5 border-white/10"}`}>
+        <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center border ${ready ? "bg-emerald-500/20 border-emerald-400/30 text-emerald-400" : "bg-white/10 border-white/10 text-slate-500"}`}>
-                    <Users className="w-5 h-5" />
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-xl ${ready ? "bg-emerald-500 text-slate-950" : "bg-white/10 text-white"}`}>
+                    {username[0].toUpperCase()}
                 </div>
                 <div className="text-left">
-                    <span className="block text-[8px] font-black uppercase tracking-widest text-white/40 mb-0.5">{role}</span>
-                    <h4 className="font-black text-sm text-white">{username} {isMe && <span className="text-emerald-400">(Anda)</span>}</h4>
+                    <p className="font-black text-white flex items-center gap-2 tracking-tight">
+                        {username} {isMe && <span className="text-emerald-400 text-[10px] font-black uppercase tracking-widest">(Anda)</span>}
+                    </p>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">{role}</p>
                 </div>
             </div>
-            <div className={`text-[9px] font-black px-3 py-1.5 rounded-lg ${ready ? "bg-emerald-500 text-slate-950" : "bg-white/5 text-slate-500 border border-white/10"}`}>
-                {ready ? "READY" : "WAITING"}
-            </div>
+            {ready && <CheckCircle2 className="w-6 h-6 text-emerald-500" />}
         </div>
-    );
-}
+    </div>
+);
 
-function HUDCard({ label, value, icon, onClick, clickable }: any) {
-    return (
-        <button
-            onClick={onClick}
-            disabled={!clickable}
-            className={`bg-black/80 backdrop-blur-md px-6 py-4 rounded-3xl border border-white/10 shadow-2xl flex items-center gap-4 pointer-events-auto transition-all ${clickable ? "hover:bg-white/10 active:scale-95 cursor-pointer" : "cursor-default"
-                }`}
-        >
-            <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center border border-white/10 text-emerald-400">{icon}</div>
+const HUDCard = ({ label, value, icon, onClick, clickable }: any) => (
+    <div
+        onClick={onClick}
+        className={`bg-black/80 backdrop-blur-md px-8 py-4 rounded-3xl border border-white/10 shadow-2xl pointer-events-auto transition-all ${clickable ? "cursor-pointer hover:bg-black/90 hover:scale-105 active:scale-95 border-primary/20" : ""}`}
+    >
+        <div className="flex items-center gap-4">
+            <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center border border-white/5">
+                {icon}
+            </div>
             <div className="text-left">
-                <div className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1 leading-none">{label}</div>
-                <div className="text-lg font-black text-white/90 leading-none">{value}</div>
+                <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-0.5">{label}</div>
+                <div className="text-lg font-black tracking-tight text-white">{value}</div>
             </div>
-        </button>
-    );
-}
-
-function ResultStatCard({ label, value, color = "text-white", subtext }: any) {
-    return (
-        <div className="bg-white/5 border border-white/5 p-4 rounded-2xl flex justify-between items-center group hover:bg-white/10 transition-colors">
-            <div>
-                <span className="block text-[9px] font-black uppercase tracking-widest text-white/40 mb-1">{label}</span>
-                <span className={`text-xl font-black tabular-nums ${color}`}>{value}</span>
-            </div>
-            {subtext && <span className="text-xs font-bold text-slate-400">{subtext}</span>}
         </div>
-    );
-}
+    </div>
+);
 
-function MapLegend({ label, color }: { label: string; color: string }) {
-    return (
-        <div className="bg-black/80 backdrop-blur-sm px-4 py-2 rounded-xl border border-white/10 flex items-center gap-3">
-            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
-            <span className="text-[10px] font-black uppercase tracking-widest text-white/80">{label}</span>
+const ResultStatCard = ({ label, value, color = "primary", subtext }: any) => (
+    <div className="bg-white/5 border border-white/10 p-5 rounded-2xl text-left">
+        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 mb-2">{label}</p>
+        <div className="flex items-baseline gap-2">
+            <p className={`text-2xl font-black tracking-tighter ${color === "primary" ? "text-emerald-400" : color === "emerald" ? "text-emerald-400" : "text-white"}`}>{value}</p>
+            {subtext && <span className="text-xs font-bold text-white/30 tracking-tight">{subtext}</span>}
         </div>
-    );
-}
+    </div>
+);
 
-function MultiplayerResultMap({ actual, hostGuess, guestGuess, hostName, guestName }: any) {
+const MapLegend = ({ label, color }: any) => (
+    <div className="bg-black/60 backdrop-blur-md border border-white/10 px-4 py-2 rounded-xl flex items-center gap-3">
+        <div className="w-3 h-3 rounded-full shadow-[0_0_10px_rgba(0,0,0,0.5)]" style={{ backgroundColor: color }} />
+        <span className="text-[10px] font-black uppercase tracking-widest text-white/80">{label}</span>
+    </div>
+);
+
+const MultiplayerResultMap = ({ actual, hostGuess, guestGuess, hostName, guestName }: any) => {
     const mapRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (mapRef.current && window.google) {
+            const center = {
+                lat: (actual.lat + (hostGuess?.lat || actual.lat) + (guestGuess?.lat || actual.lat)) / 3,
+                lng: (actual.lng + (hostGuess?.lng || actual.lng) + (guestGuess?.lng || actual.lng)) / 3
+            };
             const map = new window.google.maps.Map(mapRef.current, {
-                zoom: 2, center: actual, styles: mapStyles, disableDefaultUI: true, zoomControl: true
+                center,
+                zoom: 4,
+                mapTypeId: 'roadmap',
+                disableDefaultUI: true,
+                styles: mapStyles
             });
-            const bounds = new window.google.maps.LatLngBounds();
-            new window.google.maps.Marker({ position: actual, map, icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 12, fillColor: '#10b981', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 } });
-            bounds.extend(actual);
-            if (hostGuess) {
-                new window.google.maps.Marker({ position: hostGuess, map, icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#6366f1', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 } });
-                new window.google.maps.Polyline({ path: [hostGuess, actual], geodesic: true, strokeColor: '#6366f1', strokeOpacity: 0.6, strokeWeight: 3, map });
-                bounds.extend(hostGuess);
-            }
-            if (guestGuess) {
-                new window.google.maps.Marker({ position: guestGuess, map, icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#f59e0b', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 } });
-                new window.google.maps.Polyline({ path: [guestGuess, actual], geodesic: true, strokeColor: '#f59e0b', strokeOpacity: 0.6, strokeWeight: 3, map });
-                bounds.extend(guestGuess);
-            }
-            map.fitBounds(bounds, 100);
-        }
-    }, [actual, hostGuess, guestGuess]);
-    return <div ref={mapRef} className="w-full h-full" />;
-}
 
-function SummaryPlayerCard({ username, score, isWinner, role }: any) {
-    return (
-        <div className={`p-10 rounded-[3.5rem] border-4 transition-all relative overflow-hidden ${isWinner ? "bg-primary/20 border-primary shadow-[0_0_80px_rgba(var(--primary-rgb),0.3)]" : "bg-white/5 border-white/10 opacity-50 grayscale"}`}>
-            <span className="absolute top-8 right-10 text-[10px] font-black tracking-[0.4em] text-white/20 uppercase">{role}</span>
-            <h3 className="text-2xl font-black uppercase tracking-widest text-white/40 mb-3">{username}</h3>
-            <div className="text-7xl font-black tracking-tighter tabular-nums text-white">{score.toLocaleString("id-ID")}</div>
-            {isWinner && (
-                <div className="mt-8 flex items-center justify-center gap-3 bg-white text-slate-950 py-2 rounded-xl font-black uppercase tracking-widest text-xs">
-                    <Trophy className="w-4 h-4" /> CHAMPION
-                </div>
-            )}
+            new window.google.maps.Marker({
+                position: actual,
+                map,
+                icon: {
+                    path: window.google.maps.SymbolPath.CIRCLE,
+                    scale: 12,
+                    fillColor: '#10b981',
+                    fillOpacity: 1,
+                    strokeColor: '#ffffff',
+                    strokeWeight: 4
+                }
+            });
+
+            const hasHostGuess = hostGuess && typeof hostGuess.lat === 'number';
+            if (hasHostGuess) {
+                new window.google.maps.Marker({
+                    position: hostGuess,
+                    map,
+                    label: { text: hostName[0].toUpperCase(), color: 'white', fontWeight: '900' },
+                    icon: {
+                        path: window.google.maps.SymbolPath.CIRCLE,
+                        scale: 10,
+                        fillColor: '#6366f1',
+                        fillOpacity: 1,
+                        strokeColor: '#ffffff',
+                        strokeWeight: 2
+                    }
+                });
+                new window.google.maps.Polyline({
+                    path: [actual, hostGuess],
+                    map,
+                    strokeColor: '#6366f1',
+                    strokeOpacity: 0.6,
+                    strokeWeight: 3,
+                    icons: [{ icon: { path: 'M 0,-1 1,1 -1,1 z', fillOpacity: 0.5, scale: 3 }, offset: '50%' }]
+                });
+            }
+
+            const hasGuestGuess = guestGuess && typeof guestGuess.lat === 'number';
+            if (hasGuestGuess) {
+                new window.google.maps.Marker({
+                    position: guestGuess,
+                    map,
+                    label: { text: guestName[0].toUpperCase(), color: 'white', fontWeight: '900' },
+                    icon: {
+                        path: window.google.maps.SymbolPath.CIRCLE,
+                        scale: 10,
+                        fillColor: '#f59e0b',
+                        fillOpacity: 1,
+                        strokeColor: '#ffffff',
+                        strokeWeight: 2
+                    }
+                });
+                new window.google.maps.Polyline({
+                    path: [actual, guestGuess],
+                    map,
+                    strokeColor: '#f59e0b',
+                    strokeOpacity: 0.6,
+                    strokeWeight: 3,
+                    icons: [{ icon: { path: 'M 0,-1 1,1 -1,1 z', fillOpacity: 0.5, scale: 3 }, offset: '50%' }]
+                });
+            }
+
+            const bounds = new window.google.maps.LatLngBounds();
+            bounds.extend(actual);
+            if (hasHostGuess) bounds.extend(hostGuess);
+            if (hasGuestGuess) bounds.extend(guestGuess);
+            map.fitBounds(bounds, 80);
+        }
+    }, [actual, hostGuess, guestGuess, hostName, guestName]);
+
+    return <div ref={mapRef} className="w-full h-full" />;
+};
+
+const SummaryPlayerCard = ({ username, score, isWinner, role, rounds }: any) => (
+    <div className={`p-10 rounded-[3rem] border transition-all relative overflow-hidden flex flex-col items-center gap-6 ${isWinner ? "bg-emerald-500/10 border-emerald-500/30 shadow-[0_0_50px_rgba(16,185,129,0.1)]" : "bg-white/5 border-white/10"}`}>
+        {isWinner && <div className="absolute top-0 inset-x-0 h-1 bg-emerald-500" />}
+        <div className={`w-24 h-24 rounded-3xl flex items-center justify-center font-black text-4xl shadow-2xl ${isWinner ? "bg-emerald-500 text-slate-950" : "bg-white/10 text-white"}`}>
+            {username[0].toUpperCase()}
         </div>
-    );
-}
+        <div className="space-y-1">
+            <h3 className="text-3xl font-black text-white tracking-tighter">{username}</h3>
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">{role}</p>
+        </div>
+        <div className="space-y-1">
+            <p className={`text-6xl font-black drop-shadow-2xl ${isWinner ? "text-emerald-400" : "text-white"}`}>{score.toLocaleString("id-ID")}</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Poin Terkumpul</p>
+        </div>
+        <div className="w-full pt-6 space-y-3">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-600 text-left border-b border-white/5 pb-2">Detail Ronde</p>
+            {rounds.map((r: any, i: number) => (
+                <div key={i} className="flex justify-between items-center text-xs font-bold">
+                    <span className="text-slate-500 uppercase tracking-tighter">Round {i + 1}</span>
+                    <span className={r.score > 4000 ? "text-emerald-400" : "text-white"}>{r.score.toLocaleString("id-ID")} pts</span>
+                </div>
+            ))}
+        </div>
+    </div>
+);
 
 const mapStyles: any[] = [];
+
