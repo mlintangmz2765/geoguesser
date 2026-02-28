@@ -54,31 +54,32 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
             let checkRadius = 1000;
             let currentPos = { ...pos };
             let attempts = 0;
+            let firstStaticPos: { lat: number; lng: number } | null = null;
 
             const tryDefault = () => {
                 service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, (fallbackData: any, fallbackStatus: string) => {
                     const isOk = fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng;
                     const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
 
+                    if (isOk && !firstStaticPos) {
+                        firstStaticPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                    }
+
                     if (isValidMovable) {
                         const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
                         panorama.setPosition(finalPos);
                         callback(finalPos);
-                    } else if (attempts < 50) {
+                    } else if (attempts < 20) {
                         attempts++;
                         checkRadius = 50000;
                         const angle = Math.random() * Math.PI * 2;
-                        const dist = 0.01 + Math.random() * 0.04;
+                        const dist = 0.05 + Math.random() * 0.15;
                         currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
                         tryDefault();
                     } else {
-                        if (isOk) {
-                            const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
-                            panorama.setPosition(finalPos);
-                            callback(finalPos);
-                        } else {
-                            callback(pos);
-                        }
+                        const finalPos = firstStaticPos || pos;
+                        panorama.setPosition(finalPos);
+                        callback(finalPos);
                     }
                 });
             };
