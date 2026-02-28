@@ -9,6 +9,8 @@ import path from 'path';
 import { checkStreetView } from '@/lib/streetview';
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const NO_STREETVIEW_COUNTRIES = new Set(['CN', 'KP', 'BY', 'SD', 'SY', 'AF']); // China, North Korea, Belarus, Sudan, Syria, Afghanistan
+
 async function generateAICoordinates(regionName: string, regionType: string): Promise<{ lat: number, lng: number } | null> {
     const apiKey = process.env.AI_API_KEY;
     if (!apiKey) return null;
@@ -177,6 +179,11 @@ export async function POST(req: Request) {
             const step = maxJitter / maxRetries;
 
             for (let i = 0; i < maxRetries; i++) {
+                // If the expected region is strictly a NO_STREETVIEW country, stop trying to guess natively to save API calls
+                if (expectedRegion && expectedRegion.countryIso && NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso)) {
+                    break;
+                }
+
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) {
                     let jitter;
                     if (bbox && Math.random() > 0.5) jitter = generateRandomInBBox(bbox);
@@ -248,6 +255,18 @@ export async function POST(req: Request) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
                     console.log(`[validateAndAdd] AI suggested coordinate: ${aiCoord.lat}, ${aiCoord.lng}`);
+
+                    // Fast-path bypass: If we know this country fundamentally lacks Street View, accept the AI's best guess natively as a "Synthetic" panorama
+                    if (expectedRegion && expectedRegion.countryIso && NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso)) {
+                        console.log(`[validateAndAdd] Applying Synthetic No-StreetView fast-path for ${expectedRegion.countryIso}`);
+                        selected.push({
+                            ...loc,
+                            lat: aiCoord.lat,
+                            lng: aiCoord.lng
+                        });
+                        return true;
+                    }
+
                     // Give the AI a 50KM snap radius because it knows the "general" area of an artery/landmark but might lack down-to-the-meter precision
                     const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000);
                     if (check.ok) {
@@ -299,6 +318,12 @@ export async function POST(req: Request) {
 
         const countryFallback = async (ciso: string, cname: string) => {
             console.log(`[countryFallback] Starting country fallback for ${cname} (${ciso})...`);
+
+            // Do not bother math-guessing in No-Street-View Countries. Let the AI and Synthetic fast-paths handle it.
+            if (NO_STREETVIEW_COUNTRIES.has(ciso)) {
+                return false;
+            }
+
             const country = (countriesData as any[]).find(c => c.iso2 === ciso);
             if (!country) return false;
 
