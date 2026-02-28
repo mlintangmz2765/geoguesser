@@ -59,6 +59,7 @@ CREATE TABLE `multiplayer_rooms` (
   `total_rounds` int DEFAULT '5',
   `status` varchar(20) DEFAULT 'waiting',
   `locations_json` text,
+  `current_hint` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `host_id` (`host_id`),
