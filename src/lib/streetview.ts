@@ -1,4 +1,4 @@
-export async function checkStreetView(lat: number, lng: number): Promise<{ ok: boolean; lat?: number; lng?: number }> {
+export async function checkStreetView(lat: number, lng: number, radius = 1000): Promise<{ ok: boolean; lat?: number; lng?: number }> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
         console.error("Google Maps API Key missing in environment");
@@ -6,7 +6,7 @@ export async function checkStreetView(lat: number, lng: number): Promise<{ ok: b
     }
 
     try {
-        const url = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}&source=outdoor&radius=1000`;
+        const url = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}&source=outdoor&radius=${radius}`;
         const res = await fetch(url);
         const data = await res.json();
 
