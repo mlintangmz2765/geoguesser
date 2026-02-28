@@ -7,6 +7,47 @@ import statesData from '@/data/states.json';
 import { readFileSync, existsSync } from 'fs';
 import path from 'path';
 import { checkStreetView } from '@/lib/streetview';
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+async function generateAICoordinates(regionName: string, regionType: string): Promise<{ lat: number, lng: number } | null> {
+    const apiKey = process.env.AI_API_KEY;
+    if (!apiKey) return null;
+
+    try {
+        const genAI = new GoogleGenerativeAI(apiKey);
+        const model = genAI.getGenerativeModel({
+            model: process.env.AI_MODEL || "gemini-flash-latest",
+            generationConfig: {
+                temperature: 0.9
+            }
+        });
+
+        const prompt = `You are a geographic expert API. The user needs a HIGHLY RANDOM but EXTREMELY VALID coordinate pair exactly inside the ${regionType} of "${regionName}". 
+CRITICAL RULES:
+1. The coordinate must be inside the physical borders of ${regionName}.
+2. The coordinate must be placed on a major road, highway, or urban street that is almost 100% guaranteed to have Google Street View coverage.
+3. If this is a country, DO NOT just pick the capital city. Pick a random, distinct city or highway segment within it.
+Return the coordinate as a JSON object with 'lat' and 'lng' float properties.`;
+
+        const result = await model.generateContent(prompt);
+        let text = result.response.text();
+
+        // Strip markdown code block formatting if present
+        const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+        if (jsonMatch) {
+            text = jsonMatch[1];
+        }
+
+        const json = JSON.parse(text);
+        if (json && typeof json.lat === 'number' && typeof json.lng === 'number') {
+            return { lat: json.lat, lng: json.lng };
+        }
+        return null;
+    } catch (err) {
+        console.error("AI Fallback Error:", err);
+        return null;
+    }
+}
 
 function pickRandom<T>(arr: T[], count: number): T[] {
     const shuffled = [...arr].sort(() => Math.random() - 0.5);
@@ -68,16 +109,37 @@ function getCitiesForCountry(iso2: string): any[] {
     } catch { return []; }
 }
 
-async function getCountryFromCoords(lat: number, lng: number): Promise<string | null> {
+async function getLocationDetailsFromCoords(lat: number, lng: number): Promise<{ country: string | null; state: string | null; city: string | null } | null> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) return null;
     try {
-        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}&result_type=country`;
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}`;
         const res = await fetch(url);
         const data = await res.json();
+
         if (data.status === "OK" && data.results.length > 0) {
-            const countryComponent = data.results[0].address_components.find((c: any) => c.types.includes('country'));
-            return countryComponent ? countryComponent.short_name : null; // returns ISO2 like 'CN'
+            let country = null;
+            let state = null;
+            let city = null;
+
+            // Iterate over results to safely extract all necessary components
+            for (const result of data.results) {
+                for (const component of result.address_components) {
+                    if (!country && component.types.includes('country')) {
+                        country = component.short_name; // e.g. "CN" or "US"
+                    }
+                    if (!state && component.types.includes('administrative_area_level_1')) {
+                        state = component.short_name; // e.g. "TX" or "Banten"
+                    }
+                    if (!city && (component.types.includes('locality') || component.types.includes('administrative_area_level_2'))) {
+                        city = component.long_name;
+                    }
+                }
+                // If we found all three, we can stop parsing early
+                if (country && state && city) break;
+            }
+
+            return { country, state, city };
         }
         return null;
     } catch {
@@ -107,7 +169,7 @@ export async function POST(req: Request) {
             return history.includes(key);
         };
 
-        const validateAndAdd = async (loc: any, maxJitter = 500, fallback?: () => Promise<boolean>, bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null, expectedCountryIso?: string) => {
+        const validateAndAdd = async (loc: any, maxJitter = 500, fallback?: () => Promise<boolean>, bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null, expectedRegion?: { countryIso?: string; stateIso?: string; city?: string }) => {
             let currentLoc = loc;
             const maxRetries = 30;
             const step = maxJitter / maxRetries;
@@ -132,11 +194,15 @@ export async function POST(req: Request) {
                     }
 
                     // 2. Strict Geocoding check
-                    if (expectedCountryIso) {
-                        const reverseIso = await getCountryFromCoords(finalLat, finalLng);
-                        if (reverseIso && reverseIso !== expectedCountryIso) {
-                            continue; // Skip, it crossed the border physically
-                        }
+                    if (expectedRegion) {
+                        const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                        if (!reverseLoc) continue; // Deny if Google can't resolve it
+
+                        if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) continue;
+                        if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) continue;
+
+                        // Strict city check is risky because Google's 'locality' naming might differ slightly from our DB
+                        // But we will strictly enforce state and country
                     }
 
                     selected.push({
@@ -158,7 +224,44 @@ export async function POST(req: Request) {
             }
 
             if (fallback) {
-                return await fallback();
+                const fallbackSuccess = await fallback();
+                if (fallbackSuccess) return true;
+            }
+
+            // Ultimate AI Fallback Lifeline (Max 3 retries)
+            const aiTargetRegionName = expectedRegion && expectedRegion.countryIso ? expectedRegion.countryIso : loc.name;
+            const aiTargetRegionType = expectedRegion && expectedRegion.stateIso ? 'Province/State' : (expectedRegion && expectedRegion.countryIso ? 'Country' : 'Region');
+
+            for (let aiAttempt = 0; aiAttempt < 3; aiAttempt++) {
+                const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
+                if (aiCoord) {
+                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng);
+                    if (check.ok) {
+                        const finalLat = check.lat || aiCoord.lat;
+                        const finalLng = check.lng || aiCoord.lng;
+
+                        // Verify AI's location mathematically (if bbox exists)
+                        if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
+                            continue;
+                        }
+
+                        // Verify AI's location strictly via Geocoding
+                        if (expectedRegion) {
+                            const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                            if (!reverseLoc) continue;
+
+                            if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) continue;
+                            if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) continue;
+                        }
+
+                        selected.push({
+                            ...loc,
+                            lat: finalLat,
+                            lng: finalLng
+                        });
+                        return true;
+                    }
+                }
             }
 
             return false;
@@ -195,8 +298,8 @@ export async function POST(req: Request) {
                     }
 
                     // 2. Strict Geocoding verification (Prevent Nepal/Mongolia leaks for China)
-                    const reverseCountryIso = await getCountryFromCoords(finalLat, finalLng);
-                    if (reverseCountryIso && reverseCountryIso !== ciso) {
+                    const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                    if (!reverseLoc || reverseLoc.country !== ciso) {
                         continue; // It physically belongs to an adjacent country
                     }
 
@@ -331,7 +434,7 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 500, () => countryFallback(countryIso, countryName), bbox, countryIso);
+                        }, 500, () => countryFallback(countryIso, countryName), bbox, { countryIso });
                         if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
                     }
                 }
@@ -339,7 +442,7 @@ export async function POST(req: Request) {
                 const center = { lat: parseFloat(country?.latitude || '0'), lng: parseFloat(country?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
                     const pt = generateRandomNear(center, 100);
-                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, 1000, () => countryFallback(countryIso, countryName), null, countryIso);
+                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, 1000, () => countryFallback(countryIso, countryName), null, { countryIso });
                     if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
                 }
             }
@@ -362,7 +465,7 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 100, () => countryFallback(countryIso, countryName), bbox, countryIso);
+                        }, 100, () => countryFallback(countryIso, countryName), bbox, { countryIso, stateIso });
                         if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
                     }
                 }
@@ -370,7 +473,7 @@ export async function POST(req: Request) {
                 const center = { lat: parseFloat(state?.latitude || '0'), lng: parseFloat(state?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
                     const pt = generateRandomNear(center, 30);
-                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, 200, () => countryFallback(countryIso, countryName), null, countryIso);
+                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, 200, () => countryFallback(countryIso, countryName), null, { countryIso, stateIso });
                     if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
                 }
             }
@@ -387,7 +490,7 @@ export async function POST(req: Request) {
 
             while (selected.length < roundsToGenerate) {
                 const pt = generateRandomNear(center, 5);
-                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, 50, () => countryFallback(countryIso, countryName), bbox, countryIso);
+                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, 50, () => countryFallback(countryIso, countryName), bbox, { countryIso });
                 if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${region_value}` }, { status: 404 });
             }
         }
