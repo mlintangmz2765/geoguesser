@@ -106,22 +106,24 @@ export default function GamePage() {
                 script.src = `https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}`;
                 script.async = true;
                 script.defer = true;
-                script.onload = () => {
-                    setGoogleReady(true);
-                    initUI(currentLocation);
-                };
+                script.onload = () => setGoogleReady(true);
                 document.head.appendChild(script);
             } else {
                 setGoogleReady(true);
-                initUI(currentLocation);
             }
 
         } catch (err: any) {
-            console.error("Load game error:", err);
+            setLoading(false);
         } finally {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        if (googleReady && !loading && roundInfo?.location && !panorama) {
+            initUI(roundInfo.location);
+        }
+    }, [googleReady, loading, roundInfo, panorama]);
 
     const initUI = (location: any) => {
         if (!location) return;

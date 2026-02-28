@@ -250,16 +250,18 @@ export default function MultiplayerRoom() {
             script.src = `https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}`;
             script.async = true;
             script.defer = true;
-            script.onload = () => {
-                setGoogleReady(true);
-                initGameUI(location);
-            };
+            script.onload = () => setGoogleReady(true);
             document.head.appendChild(script);
         } else {
             setGoogleReady(true);
-            initGameUI(location);
         }
     };
+
+    useEffect(() => {
+        if (googleReady && gameStarted && roundInfo?.location && !panorama && streetviewRef.current) {
+            initGameUI(roundInfo.location);
+        }
+    }, [googleReady, gameStarted, roundInfo, panorama]);
 
     const initGameUI = (location: any) => {
         const pos = { lat: parseFloat(location.lat), lng: parseFloat(location.lng) };
