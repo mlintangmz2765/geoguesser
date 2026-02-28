@@ -60,35 +60,28 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
 
             const tryDefault = () => {
                 service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, (fallbackData: any, fallbackStatus: string) => {
-                    if (fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng) {
-                        const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                    const isOk = fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng;
+                    const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
 
-                        // Check if it's a movable Street View (has directional links)
-                        if (fallbackData.links && fallbackData.links.length > 0) {
-                            panorama.setPosition(finalPos);
-                            callback(finalPos);
-                        } else if (attempts < 15) {
-                            attempts++;
-                            checkRadius = 5000;
-                            // Add a random 500m-2km jitter to escape the indoor/static sphere
-                            const angle = Math.random() * Math.PI * 2;
-                            const dist = 0.01 + Math.random() * 0.02;
-                            currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
-                            tryDefault();
-                        } else {
-                            // Give up and accept static sphere after max retries
-                            panorama.setPosition(finalPos);
-                            callback(finalPos);
-                        }
-                    } else if (attempts < 15) {
+                    if (isValidMovable) {
+                        const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                        panorama.setPosition(finalPos);
+                        callback(finalPos);
+                    } else if (attempts < 50) {
                         attempts++;
-                        checkRadius = 5000;
+                        checkRadius = 50000;
                         const angle = Math.random() * Math.PI * 2;
-                        const dist = 0.01 + Math.random() * 0.02;
+                        const dist = 0.01 + Math.random() * 0.04;
                         currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
                         tryDefault();
                     } else {
-                        callback(pos); // Ultimate failure, just return original request
+                        if (isOk) {
+                            const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+                            panorama.setPosition(finalPos);
+                            callback(finalPos);
+                        } else {
+                            callback(pos);
+                        }
                     }
                 });
             };
