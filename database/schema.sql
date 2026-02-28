@@ -23,6 +23,8 @@ CREATE TABLE `games` (
   `current_round` int DEFAULT '0',
   `locations_json` text NOT NULL,
   `status` varchar(20) DEFAULT 'active',
+  `time_left` int DEFAULT '120',
+  `hints_enabled` tinyint(1) DEFAULT '1',
   `room_id` varchar(100) DEFAULT NULL,
   `is_deleted` tinyint(1) DEFAULT '0',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
