@@ -518,7 +518,22 @@ export default function GamePage() {
 
     return (
         <div className="h-screen w-full bg-[#020617] overflow-hidden relative">
-            <div ref={streetviewRef} className="absolute inset-0" />
+            <div ref={streetviewRef} className={`absolute inset-0 transition-opacity duration-1000 ${streetViewReady ? "opacity-100" : "opacity-0"}`} />
+
+            {!streetViewReady && (
+                <div className="absolute inset-0 z-[100] bg-[#020617] flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-6">
+                        <div className="relative">
+                            <Loader2 className="w-16 h-16 text-emerald-400 animate-spin" />
+                            <div className="absolute inset-0 blur-2xl bg-emerald-500/20 animate-pulse" />
+                        </div>
+                        <div className="space-y-2 text-center">
+                            <h2 className="text-2xl font-black text-white tracking-tighter uppercase italic">Mencari Jalan...</h2>
+                            <p className="text-slate-500 font-medium text-sm animate-pulse">Memindahkan Anda ke titik Street View aktif</p>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="absolute top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
                 <Compass heading={heading} />
