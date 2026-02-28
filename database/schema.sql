@@ -1,7 +1,9 @@
-CREATE DATABASE IF NOT EXISTS `geoguesser_final` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `geoguesser_final`;
+DROP TABLE IF EXISTS `rounds`;
+DROP TABLE IF EXISTS `games`;
+DROP TABLE IF EXISTS `multiplayer_rooms`;
+DROP TABLE IF EXISTS `users`;
 
-CREATE TABLE `users` (
+CREATE TABLE IF NOT EXISTS `users` (
   `id` int NOT NULL AUTO_INCREMENT,
   `username` varchar(50) NOT NULL,
   `email` varchar(100) NOT NULL,
@@ -12,7 +14,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `games` (
+CREATE TABLE IF NOT EXISTS `games` (
   `id` varchar(100) NOT NULL,
   `user_id` int NOT NULL,
   `mode` varchar(20) NOT NULL DEFAULT 'solo',
@@ -35,7 +37,7 @@ CREATE TABLE `games` (
   CONSTRAINT `games_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `rounds` (
+CREATE TABLE IF NOT EXISTS `rounds` (
   `id` int NOT NULL AUTO_INCREMENT,
   `game_id` varchar(100) NOT NULL,
   `round_number` int NOT NULL,
@@ -52,7 +54,7 @@ CREATE TABLE `rounds` (
   CONSTRAINT `rounds_ibfk_1` FOREIGN KEY (`game_id`) REFERENCES `games` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `multiplayer_rooms` (
+CREATE TABLE IF NOT EXISTS `multiplayer_rooms` (
   `id` varchar(100) NOT NULL,
   `host_id` int NOT NULL,
   `guest_id` int DEFAULT NULL,
