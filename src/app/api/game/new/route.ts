@@ -111,7 +111,7 @@ function getCitiesForCountry(iso2: string): any[] {
     } catch { return []; }
 }
 
-async function getLocationDetailsFromCoords(lat: number, lng: number): Promise<{ country: string | null; state: string | null; city: string | null } | null> {
+async function getLocationDetailsFromCoords(lat: number, lng: number): Promise<{ country: string | null; countryLong: string | null; state: string | null; city: string | null } | null> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) return null;
     try {
@@ -121,27 +121,27 @@ async function getLocationDetailsFromCoords(lat: number, lng: number): Promise<{
 
         if (data.status === "OK" && data.results.length > 0) {
             let country = null;
+            let countryLong = null;
             let state = null;
             let city = null;
 
-            // Iterate over results to safely extract all necessary components
             for (const result of data.results) {
                 for (const component of result.address_components) {
                     if (!country && component.types.includes('country')) {
-                        country = component.short_name; // e.g. "CN" or "US"
+                        country = component.short_name;
+                        countryLong = component.long_name;
                     }
                     if (!state && component.types.includes('administrative_area_level_1')) {
-                        state = component.short_name; // e.g. "TX" or "Banten"
+                        state = component.short_name;
                     }
                     if (!city && (component.types.includes('locality') || component.types.includes('administrative_area_level_2'))) {
                         city = component.long_name;
                     }
                 }
-                // If we found all three, we can stop parsing early
                 if (country && state && city) break;
             }
 
-            return { country, state, city };
+            return { country, countryLong, state, city };
         }
         return null;
     } catch {
@@ -172,7 +172,6 @@ export async function POST(req: Request) {
         };
 
         const validateAndAdd = async (loc: any, maxJitter = 500, fallback?: () => Promise<boolean>, bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null, expectedRegion?: { countryIso?: string; stateIso?: string; city?: string }) => {
-            console.log(`\n[Route - validateAndAdd] Starting validation for ${loc.name} (${loc.lat}, ${loc.lng}), expectedRegion:`, expectedRegion);
             let currentLoc = loc;
             let successFound = false;
             const maxRetries = 30;
@@ -218,26 +217,25 @@ export async function POST(req: Request) {
                         continue;
                     }
 
-                    // 2. Strict Geocoding check
-                    if (expectedRegion) {
-                        const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
-                        if (!reverseLoc) {
-                            console.log(`[validateAndAdd] Geocode failed to resolve for ${finalLat}, ${finalLng}`);
-                            continue; // Deny if Google can't resolve it
-                        }
+                    let resolvedName = currentLoc.name;
+                    let resolvedCountry = currentLoc.country;
 
-                        if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) {
-                            console.log(`[validateAndAdd] Mismatch Country! Expected ${expectedRegion.countryIso}, got ${reverseLoc.country} at ${finalLat}, ${finalLng}`);
-                            continue;
+                    const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                    if (reverseLoc) {
+                        if (expectedRegion) {
+                            if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) continue;
+                            if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) continue;
                         }
-                        if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) {
-                            console.log(`[validateAndAdd] Mismatch State! Expected ${expectedRegion.stateIso}, got ${reverseLoc.state} at ${finalLat}, ${finalLng}`);
-                            continue;
-                        }
+                        resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || currentLoc.name;
+                        resolvedCountry = reverseLoc.countryLong || currentLoc.country;
+                    } else if (expectedRegion) {
+                        continue;
                     }
 
                     selected.push({
                         ...currentLoc,
+                        name: resolvedName,
+                        country: resolvedCountry,
                         lat: finalLat,
                         lng: finalLng
                     });
@@ -263,12 +261,10 @@ export async function POST(req: Request) {
             const aiTargetRegionName = expectedRegion && expectedRegion.countryIso ? expectedRegion.countryIso : loc.name;
             const aiTargetRegionType = expectedRegion && expectedRegion.stateIso ? 'Province/State' : (expectedRegion && expectedRegion.countryIso ? 'Country' : 'Region');
 
-            console.log(`[validateAndAdd] Math fallbacks failed. Attempting AI Generation 3x for ${aiTargetRegionName}...`);
 
             for (let aiAttempt = 0; aiAttempt < 3; aiAttempt++) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
-                    console.log(`[validateAndAdd] AI suggested coordinate: ${aiCoord.lat}, ${aiCoord.lng}`);
 
                     // Give the AI a 50KM snap radius because it knows the "general" area of an artery/landmark but might lack down-to-the-meter precision
                     const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000);
@@ -278,49 +274,39 @@ export async function POST(req: Request) {
 
                         // Verify AI's location mathematically (if bbox exists)
                         if (bbox && !isPointInBBox({ lat: finalLat, lng: finalLng }, bbox)) {
-                            console.log(`[validateAndAdd] AI point ${finalLat}, ${finalLng} is outside BBox.`);
                             continue;
                         }
 
-                        // Verify AI's location strictly via Geocoding
-                        if (expectedRegion) {
-                            const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
-                            if (!reverseLoc) {
-                                console.log(`[validateAndAdd] AI point failed Reverse Geocoding resolution`);
-                                continue;
-                            }
+                        let resolvedName = currentLoc.name;
+                        let resolvedCountry = currentLoc.country;
 
-                            if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) {
-                                console.log(`[validateAndAdd] AI hallucinated! Mismatch Country. Expected ${expectedRegion.countryIso}, got ${reverseLoc.country}`);
-                                continue;
+                        const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                        if (reverseLoc) {
+                            if (expectedRegion) {
+                                if (expectedRegion.countryIso && reverseLoc.country !== expectedRegion.countryIso) continue;
+                                if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) continue;
                             }
-                            if (expectedRegion.stateIso && reverseLoc.state !== expectedRegion.stateIso) {
-                                console.log(`[validateAndAdd] AI hallucinated! Mismatch State. Expected ${expectedRegion.stateIso}, got ${reverseLoc.state}`);
-                                continue;
-                            }
+                            resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || currentLoc.name;
+                            resolvedCountry = reverseLoc.countryLong || currentLoc.country;
+                        } else if (expectedRegion) {
+                            continue;
                         }
 
-                        console.log(`[validateAndAdd] SUCCESS. AI Coordinate verified and applied.`);
                         selected.push({
                             ...loc,
+                            name: resolvedName,
+                            country: resolvedCountry,
                             lat: finalLat,
                             lng: finalLng
                         });
                         return true;
-                    } else {
-                        console.log(`[validateAndAdd] AI coordinate has NO Street View.`);
                     }
-                } else {
-                    console.log(`[validateAndAdd] AI failed to generate a coordinate.`);
                 }
             }
-
-            console.log(`[validateAndAdd] All fallback layers failed for ${loc.name}.`);
             return false;
         };
 
         const countryFallback = async (ciso: string, cname: string) => {
-            console.log(`[countryFallback] Starting country fallback for ${cname} (${ciso})...`);
 
             const country = (countriesData as any[]).find(c => c.iso2 === ciso);
             if (!country) return false;
@@ -358,15 +344,20 @@ export async function POST(req: Request) {
                         continue;
                     }
 
+                    let resolvedName = cname;
+                    let resolvedCountry = cname;
+
                     // 2. Strict Geocoding verification (Prevent Nepal/Mongolia leaks for China)
                     const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
                     if (!reverseLoc || reverseLoc.country !== ciso) {
                         continue; // It physically belongs to an adjacent country
                     }
+                    resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || cname;
+                    resolvedCountry = reverseLoc.countryLong || cname;
 
                     selected.push({
-                        name: cname,
-                        country: cname,
+                        name: resolvedName,
+                        country: resolvedCountry,
                         lat: finalLat,
                         lng: finalLng
                     });
@@ -407,10 +398,23 @@ export async function POST(req: Request) {
                 }
                 const check = await checkStreetView(rawLoc.lat, rawLoc.lng);
                 if (check.ok) {
+                    const finalLat = check.lat || rawLoc.lat;
+                    const finalLng = check.lng || rawLoc.lng;
+
+                    let resolvedName = rawLoc.name;
+                    let resolvedCountry = rawLoc.country;
+
+                    const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
+                    if (reverseLoc) {
+                        resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || rawLoc.name;
+                        resolvedCountry = reverseLoc.countryLong || rawLoc.country;
+                    }
+
                     selected.push({
-                        ...rawLoc,
-                        lat: check.lat || rawLoc.lat,
-                        lng: check.lng || rawLoc.lng
+                        name: resolvedName,
+                        country: resolvedCountry,
+                        lat: finalLat,
+                        lng: finalLng
                     });
                     return true;
                 }

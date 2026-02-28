@@ -54,18 +54,45 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
             callback(finalPos);
         } else {
             // Fallback to 'default' (user-contributed photospheres, third-party lines)
-            service.getPanorama({ location: pos, radius: 1000, source: 'default' }, (fallbackData: any, fallbackStatus: string) => {
-                if (fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng) {
-                    const finalPos = {
-                        lat: fallbackData.location.latLng.lat(),
-                        lng: fallbackData.location.latLng.lng()
-                    };
-                    panorama.setPosition(finalPos);
-                    callback(finalPos);
-                } else {
-                    callback(pos); // Ultimate failure, just return original request
-                }
-            });
+            let checkRadius = 1000;
+            let currentPos = { ...pos };
+            let attempts = 0;
+
+            const tryDefault = () => {
+                service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, (fallbackData: any, fallbackStatus: string) => {
+                    if (fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng) {
+                        const finalPos = { lat: fallbackData.location.latLng.lat(), lng: fallbackData.location.latLng.lng() };
+
+                        // Check if it's a movable Street View (has directional links)
+                        if (fallbackData.links && fallbackData.links.length > 0) {
+                            panorama.setPosition(finalPos);
+                            callback(finalPos);
+                        } else if (attempts < 15) {
+                            attempts++;
+                            checkRadius = 5000;
+                            // Add a random 500m-2km jitter to escape the indoor/static sphere
+                            const angle = Math.random() * Math.PI * 2;
+                            const dist = 0.01 + Math.random() * 0.02;
+                            currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
+                            tryDefault();
+                        } else {
+                            // Give up and accept static sphere after max retries
+                            panorama.setPosition(finalPos);
+                            callback(finalPos);
+                        }
+                    } else if (attempts < 15) {
+                        attempts++;
+                        checkRadius = 5000;
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = 0.01 + Math.random() * 0.02;
+                        currentPos = { lat: pos.lat + Math.cos(angle) * dist, lng: pos.lng + Math.sin(angle) * dist };
+                        tryDefault();
+                    } else {
+                        callback(pos); // Ultimate failure, just return original request
+                    }
+                });
+            };
+            tryDefault();
         }
     });
 }
