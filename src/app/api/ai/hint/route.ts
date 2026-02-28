@@ -36,37 +36,51 @@ export async function POST(req: Request) {
         let hintText = "";
 
         if (AI_PROVIDER === "google") {
-            const genAI = new GoogleGenerativeAI(AI_API_KEY);
-            const model = genAI.getGenerativeModel({ model: AI_MODEL });
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            hintText = response.text();
-        } else {
-            const baseUrl = AI_PROVIDER === "openai" ? "https://api.openai.com/v1" : AI_BASE_URL;
-            const res = await fetch(`${baseUrl}/chat/completions`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${AI_API_KEY}`
-                },
-                body: JSON.stringify({
-                    model: AI_MODEL,
-                    messages: [
-                        { role: "system", content: "You are a helpful GeoGuessr guide." },
-                        { role: "user", content: prompt }
-                    ],
-                    max_tokens: 150,
-                    temperature: 0.7
-                })
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.error?.message || "AI Provider Error");
+            try {
+                console.log("Initiating Gemini with model:", AI_MODEL);
+                const genAI = new GoogleGenerativeAI(AI_API_KEY);
+                const model = genAI.getGenerativeModel({ model: AI_MODEL });
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                hintText = response.text();
+                console.log("Gemini Success:", hintText);
+            } catch (geminiError: any) {
+                console.error("Gemini-Specific Error:", geminiError);
+                throw new Error(`Gemini Error: ${geminiError.message || geminiError}`);
             }
+        } else {
+            try {
+                const baseUrl = AI_PROVIDER === "openai" ? "https://api.openai.com/v1" : AI_BASE_URL;
+                const res = await fetch(`${baseUrl}/chat/completions`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${AI_API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model: AI_MODEL,
+                        messages: [
+                            { role: "system", content: "You are a helpful GeoGuessr guide." },
+                            { role: "user", content: prompt }
+                        ],
+                        max_tokens: 150,
+                        temperature: 0.7
+                    })
+                });
 
-            const data = await res.json();
-            hintText = data.choices[0]?.message?.content || "";
+                if (!res.ok) {
+                    const err = await res.json();
+                    console.error("OpenAI-Compatible Provider Error Content:", err);
+                    throw new Error(err.error?.message || `Provider Error ${res.status}`);
+                }
+
+                const data = await res.json();
+                hintText = data.choices[0]?.message?.content || "";
+                console.log("Provider Success:", hintText);
+            } catch (providerError: any) {
+                console.error("Provider-Specific Error:", providerError);
+                throw new Error(`Provider Error: ${providerError.message || providerError}`);
+            }
         }
 
         console.log("Generated hint:", hintText);
@@ -76,8 +90,11 @@ export async function POST(req: Request) {
         }
 
         return NextResponse.json({ hint: hintText });
-    } catch (error) {
+    } catch (error: any) {
         console.error("Hint Generation Error:", error);
-        return NextResponse.json({ error: "Gagal mendapatkan petunjuk." }, { status: 500 });
+        return NextResponse.json({
+            error: "Gagal mendapatkan petunjuk.",
+            details: error.message || String(error)
+        }, { status: 500 });
     }
 }
