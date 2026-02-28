@@ -178,22 +178,36 @@ export async function POST(req: Request) {
             const maxRetries = 30;
             const step = maxJitter / maxRetries;
 
+            const isSparse = expectedRegion?.countryIso ? NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso) : false;
+            let targetCities: any[] = [];
+
+            if (isSparse) {
+                if (expectedRegion?.countryIso && expectedRegion?.stateIso) {
+                    targetCities = getCitiesForCountry(expectedRegion.countryIso).filter((city: any) => city.state_name === expectedRegion.stateIso || city.state_code === expectedRegion.stateIso);
+                } else if (expectedRegion?.countryIso) {
+                    targetCities = getCitiesForCountry(expectedRegion.countryIso);
+                }
+            }
+
             for (let i = 0; i < maxRetries; i++) {
-                // If the expected region is strictly a NO_STREETVIEW country, stop trying to guess natively to save API calls
-                if (expectedRegion && expectedRegion.countryIso && NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso)) {
-                    break;
-                }
-
-                if (isDuplicate(currentLoc.lat, currentLoc.lng)) {
-                    let jitter;
-                    if (bbox && Math.random() > 0.5) jitter = generateRandomInBBox(bbox);
-                    else jitter = generateRandomNear({ lat: currentLoc.lat, lng: currentLoc.lng }, Math.min(10, maxJitter));
+                if (isSparse && targetCities.length > 0) {
+                    const randomCity = pickRandom(targetCities, 1)[0];
+                    const center = { lat: parseFloat(randomCity.latitude), lng: parseFloat(randomCity.longitude) };
+                    const jitter = generateRandomNear(center, 5 + i);
                     currentLoc = { ...currentLoc, lat: jitter.lat, lng: jitter.lng };
-                    continue;
+                } else if (bbox) {
+                    const jitter = generateRandomInBBox(bbox);
+                    currentLoc = { ...currentLoc, lat: jitter.lat, lng: jitter.lng };
+                } else {
+                    const jitterRadius = (i + 1) * step;
+                    const jitter = generateRandomNear({ lat: loc.lat, lng: loc.lng }, jitterRadius);
+                    currentLoc = { ...currentLoc, lat: jitter.lat, lng: jitter.lng };
                 }
 
-                // Expand radius progressively: starts 1km, expands up to ~50km
-                const searchRadius = 1000 + (i * 1500);
+                if (isDuplicate(currentLoc.lat, currentLoc.lng)) continue;
+
+                // Expand radius progressively: starts 1km, expands up to ~50km. Sparse snaps immediately jump up to 50km
+                const searchRadius = isSparse ? 50000 : 1000 + (i * 1500);
                 const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius);
                 if (check.ok) {
                     const finalLat = check.lat || currentLoc.lat;
@@ -308,23 +322,23 @@ export async function POST(req: Request) {
         const countryFallback = async (ciso: string, cname: string) => {
             console.log(`[countryFallback] Starting country fallback for ${cname} (${ciso})...`);
 
-            // Do not bother math-guessing in No-Street-View Countries. Let the AI and Synthetic fast-paths handle it.
-            if (NO_STREETVIEW_COUNTRIES.has(ciso)) {
-                return false;
-            }
-
             const country = (countriesData as any[]).find(c => c.iso2 === ciso);
             if (!country) return false;
 
             const cities = getCitiesForCountry(ciso);
             const pts = cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
             const bbox = getPointsBBox(pts, 0.5);
+            const isSparse = NO_STREETVIEW_COUNTRIES.has(ciso);
 
             const maxFallbackRetries = 30;
 
             for (let i = 0; i < maxFallbackRetries; i++) {
                 let pt;
-                if (bbox) {
+                if (isSparse && cities.length > 0) {
+                    const rc = cities[Math.floor(Math.random() * cities.length)];
+                    const center = { lat: parseFloat(rc.latitude), lng: parseFloat(rc.longitude) };
+                    pt = generateRandomNear(center, 5 + i);
+                } else if (bbox) {
                     pt = generateRandomInBBox(bbox);
                 } else {
                     const center = { lat: parseFloat(country.latitude), lng: parseFloat(country.longitude) };
@@ -333,7 +347,7 @@ export async function POST(req: Request) {
                 }
 
                 // Expand radius progressively for country fallback too
-                const searchRadius = 1000 + (i * 2000);
+                const searchRadius = isSparse ? 50000 : 1000 + (i * 2000);
                 const check = await checkStreetView(pt.lat, pt.lng, searchRadius);
                 if (check.ok) {
                     const finalLat = check.lat || pt.lat;
