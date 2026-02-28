@@ -835,90 +835,85 @@ export default function MultiplayerRoom() {
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
-                                className="absolute inset-0 z-[100] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6"
+                                exit={{ opacity: 0 }}
+                                className="absolute inset-0 z-[100] bg-black/80 backdrop-blur-xl flex flex-col md:flex-row"
                             >
-                                <motion.div
-                                    initial={{ scale: 0.9, y: 20 }}
-                                    animate={{ scale: 1, y: 0 }}
-                                    className="glass max-w-6xl w-full rounded-[3rem] border border-white/20 overflow-hidden flex flex-col md:flex-row shadow-2xl h-full max-h-[85vh]"
-                                >
-                                    <div className="w-full md:w-[350px] p-8 md:p-10 flex flex-col justify-between bg-white/5 border-b md:border-b-0 md:border-r border-white/10">
-                                        <div className="space-y-8">
-                                            <div className="space-y-4">
-                                                <div className="w-14 h-14 bg-emerald-500/20 rounded-2xl flex items-center justify-center border border-emerald-500/30">
-                                                    <Trophy className="w-8 h-8 text-emerald-400" />
-                                                </div>
-                                                <div>
-                                                    <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
-                                                    <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
-                                                    <p className="mt-2 text-xl font-black text-emerald-400 italic tracking-tighter">
-                                                        {getFeedbackMessage(result[myRole].score, room?.region_type || 'global', hintUsedInRound, result[myRole].distance_km)}
+                                <div className="w-full md:w-[450px] p-10 flex flex-col justify-between border-r border-white/5 bg-black/40 relative">
+                                    <div className="space-y-8">
+                                        <div className="space-y-4">
+                                            <div className="w-14 h-14 bg-emerald-500/20 rounded-2xl flex items-center justify-center border border-emerald-500/30">
+                                                <Trophy className="w-8 h-8 text-emerald-400" />
+                                            </div>
+                                            <div>
+                                                <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
+                                                <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
+                                                <p className="mt-2 text-xl font-black text-emerald-400 italic tracking-tighter">
+                                                    {getFeedbackMessage(result[myRole].score, room?.region_type || 'global', hintUsedInRound, result[myRole].distance_km)}
+                                                </p>
+                                            </div>
+                                            {hint && (
+                                                <div className="space-y-1">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Pemandu</p>
+                                                    <p className="text-sm font-medium leading-relaxed text-white/90 italic">
+                                                        "{hint}"
                                                     </p>
                                                 </div>
-                                                {hint && (
-                                                    <div className="space-y-1">
-                                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Pemandu</p>
-                                                        <p className="text-sm font-medium leading-relaxed text-white/90 italic">
-                                                            "{hint}"
-                                                        </p>
-                                                    </div>
-                                                )}
-                                            </div>
+                                            )}
+                                        </div>
 
-                                            <div className="space-y-4">
-                                                <div className="grid grid-cols-2 gap-3">
-                                                    <ResultStatCard
-                                                        label="Jarak Anda"
-                                                        value={result[myRole].distance_km === null ? "-" : `${result[myRole].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
-                                                    />
-                                                    <ResultStatCard
-                                                        label="Skor Ronde"
-                                                        value={result[myRole].score === 0 ? "0" : `+${result[myRole].score.toLocaleString("id-ID")}`}
-                                                        color="emerald"
-                                                    />
-                                                </div>
-
-                                                <div className="h-px bg-white/10 my-2" />
-
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-2 gap-3">
                                                 <ResultStatCard
-                                                    label={`${players.find(p => p.username !== JSON.parse(localStorage.getItem("user") || "{}").username)?.username}`}
-                                                    value={result[myRole === "host" ? "guest" : "host"].distance_km === null ? "Tidak menebak" : `+${result[myRole === "host" ? "guest" : "host"].score.toLocaleString("id-ID")}`}
-                                                    subtext={result[myRole === "host" ? "guest" : "host"].distance_km === null ? undefined : `${result[myRole === "host" ? "guest" : "host"].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
+                                                    label="Jarak Anda"
+                                                    value={result[myRole].distance_km === null ? "-" : `${result[myRole].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
+                                                />
+                                                <ResultStatCard
+                                                    label="Skor Ronde"
+                                                    value={result[myRole].score === 0 ? "0" : `+${result[myRole].score.toLocaleString("id-ID")}`}
+                                                    color="emerald"
                                                 />
                                             </div>
-                                        </div>
 
-                                        {isHost ? (
-                                            <button
-                                                onClick={handleNextRound}
-                                                className="w-full bg-white text-slate-950 py-5 rounded-[1.5rem] font-black text-lg flex items-center justify-center gap-3 hover:bg-slate-200 transition-all shadow-xl active:scale-95"
-                                            >
-                                                {result.game_over ? "HASIL AKHIR" : "RONDE LANJUT"}
-                                                <ArrowRight className="w-5 h-5" />
-                                            </button>
-                                        ) : (
-                                            <div className="w-full bg-white/5 border border-white/10 py-5 rounded-[1.5rem] flex items-center justify-center gap-3">
-                                                <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-                                                <span className="font-black text-sm uppercase tracking-widest text-slate-400">Menunggu Host...</span>
-                                            </div>
-                                        )}
-                                    </div>
+                                            <div className="h-px bg-white/10 my-2" />
 
-                                    <div className="flex-1 relative bg-black/40">
-                                        <MultiplayerResultMap
-                                            actual={result.actual}
-                                            hostGuess={result.host.guess}
-                                            guestGuess={result.guest.guess}
-                                            hostName={result.host.username}
-                                            guestName={result.guest.username}
-                                        />
-                                        <div className="absolute top-6 left-6 flex flex-col gap-2">
-                                            <MapLegend label="Titik Asli" color="#10b981" />
-                                            <MapLegend label={result.host.username} color="#6366f1" />
-                                            <MapLegend label={result.guest.username} color="#f59e0b" />
+                                            <ResultStatCard
+                                                label={`${players.find(p => p.username !== JSON.parse(localStorage.getItem("user") || "{}").username)?.username}`}
+                                                value={result[myRole === "host" ? "guest" : "host"].distance_km === null ? "Tidak menebak" : `+${result[myRole === "host" ? "guest" : "host"].score.toLocaleString("id-ID")}`}
+                                                subtext={result[myRole === "host" ? "guest" : "host"].distance_km === null ? undefined : `${result[myRole === "host" ? "guest" : "host"].distance_km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}
+                                            />
                                         </div>
                                     </div>
-                                </motion.div>
+
+                                    {isHost ? (
+                                        <button
+                                            onClick={handleNextRound}
+                                            className="w-full bg-white text-slate-950 py-5 rounded-[1.5rem] font-black text-lg flex items-center justify-center gap-3 hover:bg-slate-200 transition-all shadow-xl active:scale-95"
+                                        >
+                                            {result.game_over ? "HASIL AKHIR" : "RONDE LANJUT"}
+                                            <ArrowRight className="w-5 h-5" />
+                                        </button>
+                                    ) : (
+                                        <div className="w-full bg-white/5 border border-white/10 py-5 rounded-[1.5rem] flex items-center justify-center gap-3">
+                                            <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+                                            <span className="font-black text-sm uppercase tracking-widest text-slate-400">Menunggu Host...</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex-1 relative bg-slate-900 overflow-hidden">
+                                    <MultiplayerResultMap
+                                        actual={result.actual}
+                                        hostGuess={result.host.guess}
+                                        guestGuess={result.guest.guess}
+                                        hostName={result.host.username}
+                                        guestName={result.guest.username}
+                                    />
+                                    <div className="absolute top-6 left-6 flex flex-col gap-2">
+                                        <MapLegend label="Titik Asli" color="#10b981" />
+                                        <MapLegend label={result.host.username} color="#6366f1" />
+                                        <MapLegend label={result.guest.username} color="#f59e0b" />
+                                    </div>
+                                </div>
                             </motion.div>
                         )}
                     </AnimatePresence>
