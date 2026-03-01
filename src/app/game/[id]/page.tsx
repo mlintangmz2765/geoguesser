@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { findStreetView } from "@/lib/streetview";
+import { findStreetView, SPARSE_STREETVIEW_COUNTRIES } from "@/lib/streetview";
 import {
     Loader2,
     MapPin,
@@ -41,7 +41,7 @@ interface GameRound {
     guess: { lat: number; lng: number };
     total_score: number;
     is_finished: boolean;
-    next_location: { lat: number; lng: number } | null;
+    next_location: { lat: number; lng: number; countryIso?: string } | null;
 }
 
 export default function GamePage() {
@@ -338,7 +338,10 @@ export default function GamePage() {
 
         setPanorama(pano);
         setStreetViewReady(false);
-        findStreetView(pano, pos, window.google, async (finalPos) => {
+        const countryIso = roundInfo?.location?.countryIso;
+        const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
+
+        findStreetView(pano, pos, window.google, strict, async (finalPos) => {
             if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
                 await syncLocation(finalPos);
             }
@@ -393,7 +396,9 @@ export default function GamePage() {
         if (panorama && window.google) {
             panorama.setPosition(nextLoc);
             setStreetViewReady(false);
-            findStreetView(panorama, nextLoc, window.google, async (finalPos) => {
+            const nextCountryIso = (nextLoc as any).countryIso;
+            const nextStrict = nextCountryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(nextCountryIso.toUpperCase()) : true;
+            findStreetView(panorama, nextLoc, window.google, nextStrict, async (finalPos: any) => {
                 if (Math.abs(finalPos.lat - nextLoc.lat) > 0.0001 || Math.abs(finalPos.lng - nextLoc.lng) > 0.0001) {
                     await syncLocation(finalPos);
                 }
@@ -686,8 +691,8 @@ export default function GamePage() {
                                         </div>
                                         <div>
                                             <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Hasil Ronde {result.round}</h3>
-                                            <p className="text-3xl font-black text-white italic tracking-tighter">
-                                                {getFeedbackMessage(result.score, result.distance_km, hintUsedInRound)}
+                                            <p className={`text-3xl font-black italic tracking-tighter ${getFeedbackMessage(result.score, 5000, hintUsedInRound).color}`}>
+                                                {getFeedbackMessage(result.score, 5000, hintUsedInRound).message}
                                             </p>
                                         </div>
                                     </div>

@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getSocket, disconnectSocket } from "@/lib/socket";
-import { findStreetView } from "@/lib/streetview";
+import { findStreetView, SPARSE_STREETVIEW_COUNTRIES } from "@/lib/streetview";
 import { useToast } from "@/components/Toast";
 import Compass from "@/components/Compass";
 import { getDynamicRegionCenter } from "@/lib/map-utils";
@@ -278,7 +278,9 @@ export default function MultiplayerRoom() {
                 }));
                 if (panorama && window.google) {
                     panorama.setPosition(newLoc);
-                    findStreetView(panorama, newLoc, window.google, () => {
+                    const newCountryIso = (newLoc as any).countryIso;
+                    const newStrict = newCountryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(newCountryIso.toUpperCase()) : true;
+                    findStreetView(panorama, newLoc, window.google, newStrict, () => {
                         setStreetViewReady(true);
                     });
                 }
@@ -369,7 +371,9 @@ export default function MultiplayerRoom() {
 
             setPanorama(pano);
             setStreetViewReady(false);
-            findStreetView(pano, pos, window.google, (finalPos) => {
+            const countryIso = (room as any)?.selected_location?.countryIso || (roundInfo as any)?.location?.countryIso;
+            const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
+            findStreetView(pano, pos, window.google, strict, (finalPos: any) => {
                 if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
                     socket.emit("player-relocate", { location: finalPos });
                 }
@@ -479,7 +483,9 @@ export default function MultiplayerRoom() {
 
         if (panorama && window.google) {
             setStreetViewReady(false);
-            findStreetView(panorama, nextLoc, window.google, (finalPos) => {
+            const nextCountryIso = (nextLoc as any).countryIso;
+            const nextStrict = nextCountryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(nextCountryIso.toUpperCase()) : true;
+            findStreetView(panorama, nextLoc, window.google, nextStrict, (finalPos: any) => {
 
                 setStreetViewReady(true);
             });
@@ -632,7 +638,7 @@ export default function MultiplayerRoom() {
                                 </AnimatePresence>
                             </div>
 
-                            {}
+                            { }
                             <div className="flex flex-col items-center gap-4 bg-white/5 border border-white/10 p-6 rounded-[2rem]">
                                 <div className="flex items-center gap-3">
                                     <Sparkles className={`w-5 h-5 ${hintsEnabled ? "text-emerald-400" : "text-slate-500"}`} />
@@ -868,8 +874,8 @@ export default function MultiplayerRoom() {
                                             <div>
                                                 <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
                                                 <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
-                                                <p className="mt-2 text-xl font-black text-emerald-400 italic tracking-tighter">
-                                                    {getFeedbackMessage(result[myRole].score, result[myRole].distance_km, hintUsedInRound)}
+                                                <p className={`mt-2 text-xl font-black italic tracking-tighter ${getFeedbackMessage(result[myRole].score, 5000, hintUsedInRound).color}`}>
+                                                    {getFeedbackMessage(result[myRole].score, 5000, hintUsedInRound).message}
                                                 </p>
                                             </div>
                                             {hint && (
