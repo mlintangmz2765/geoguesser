@@ -305,13 +305,13 @@ export default function GamePage() {
         if (!id || id === "undefined") return;
         try {
             const token = localStorage.getItem("token");
-            await fetch(`/api/game/${id}/relocate`, {
+            await fetch(`/api/game/${id}`, {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${token}`
                 },
-                body: JSON.stringify({ lat: newPos.lat, lng: newPos.lng })
+                body: JSON.stringify({ location: newPos })
             });
             setRoundInfo((prev: any) => ({
                 ...prev,

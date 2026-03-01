@@ -29,7 +29,7 @@ export async function checkStreetView(
 
         if (data.status === "OK") {
             const isGoogleImage = data.copyright && data.copyright.includes('Google');
-            if (!isGoogleImage && strict) {
+            if (!isGoogleImage) {
                 return { ok: false };
             }
 
@@ -82,8 +82,7 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
         const loadByLocation = () => {
             service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
                 const isGoogle = data && data.copyright && data.copyright.includes('Google');
-
-                if (status === 'OK' && (isGoogle || !strict) && data.location && data.location.latLng) {
+                if (status === 'OK' && isGoogle && data.location && data.location.latLng) {
                     const finalPos = {
                         lat: data.location.latLng.lat(),
                         lng: data.location.latLng.lng()
@@ -99,7 +98,7 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
                     const tryDefault = () => {
                         service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, async (fallbackData: any, fallbackStatus: string) => {
                             const fallbackIsGoogle = fallbackData && fallbackData.copyright && fallbackData.copyright.includes('Google');
-                            const isOk = fallbackStatus === 'OK' && (fallbackIsGoogle || !strict) && fallbackData.location && fallbackData.location.latLng;
+                            const isOk = fallbackStatus === 'OK' && fallbackIsGoogle && fallbackData.location && fallbackData.location.latLng;
                             const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
 
                             if (isOk && !firstStaticPos) {
@@ -141,7 +140,7 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
         if (panoId) {
             service.getPanorama({ pano: panoId }, (data: any, status: string) => {
                 const isGoogle = data && data.copyright && data.copyright.includes('Google');
-                if (status === 'OK' && (isGoogle || !strict) && data.location && data.location.latLng) {
+                if (status === 'OK' && isGoogle && data.location && data.location.latLng) {
                     const finalPos = {
                         lat: data.location.latLng.lat(),
                         lng: data.location.latLng.lng()

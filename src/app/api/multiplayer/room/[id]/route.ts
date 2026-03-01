@@ -18,7 +18,8 @@ export async function GET(
         if (!room) return NextResponse.json({ error: 'Room tidak ditemukan' }, { status: 404 });
 
         if (room.host_id !== decoded.id && room.guest_id !== decoded.id) {
-            return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });
+            const [members]: any = await db.query('SELECT * FROM room_members WHERE room_id = ? AND user_id = ?', [roomId, decoded.id]);
+            if (members.length === 0) return NextResponse.json({ error: "Tidak diizinkan" }, { status: 403 });
         }
 
         const [hostGames]: any = await db.query('SELECT * FROM games WHERE room_id = ? AND user_id = ?', [room.id, room.host_id]);

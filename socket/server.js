@@ -199,14 +199,12 @@ io.on("connection", (socket) => {
             const state = roomStates[roomId];
             const room = (await pool.query("SELECT * FROM multiplayer_rooms WHERE id = ?", [roomId]))[0][0];
 
-            if (room.host_id !== socket.user.id || state.players.guest) return; // Only host can add, and only if guest slot is empty
+            if (room.host_id !== socket.user.id || state.players.guest) return;
 
-            // Add AI to DB
-            await pool.query('UPDATE multiplayer_rooms SET guest_id = -1, guest_username = ? WHERE id = ?', ["AI", roomId]);
+            await pool.query('UPDATE multiplayer_rooms SET guest_id = 3, guest_username = ? WHERE id = ?', ["AI", roomId]);
 
-            // Add AI to state
             state.players.guest = {
-                id: -1,
+                id: 3,
                 username: "AI",
                 socketId: "ai-bot",
                 ready: true,
@@ -358,12 +356,11 @@ io.on("connection", (socket) => {
         const state = roomStates[roomId];
         if (!state || !state.players.guest || !state.players.guest.isAi) return;
 
-        const delayMs = Math.floor(Math.random() * (25000 - 10000 + 1) + 10000); // 10-25 seconds
+        const delayMs = Math.floor(Math.random() * (25000 - 10000 + 1) + 10000);
         console.log(`AI Bot will guess in ${delayMs / 1000} seconds for room ${roomId} round ${roundIndex + 1}`);
 
         setTimeout(async () => {
             const currentState = roomStates[roomId];
-            // Abort if room closed or round advanced already
             if (!currentState || currentState.currentRound !== roundIndex || currentState.players.guest.guesses[roundIndex]) {
                 console.log(`AI Guess for room ${roomId} aborted (round changed or already guessed)`);
                 return;
@@ -373,7 +370,6 @@ io.on("connection", (socket) => {
             console.log(`AI Bot querying vision API for coordinates...`);
 
             try {
-                // Determine port dynamically or assume 3000 if not set
                 const frontendPort = process.env.PORT || 3000;
                 const nextUrl = `http://localhost:${frontendPort}/api/ai/guess`;
 
@@ -491,7 +487,6 @@ io.on("connection", (socket) => {
     async function finishRound(roomId) {
         const state = roomStates[roomId];
         const actual = state.locations[state.currentRound];
-
         for (const r of ["host", "guest"]) {
             if (!state.players[r].guesses[state.currentRound]) {
                 state.players[r].guesses[state.currentRound] = { lat: null, lng: null, distance: null, score: 0 };

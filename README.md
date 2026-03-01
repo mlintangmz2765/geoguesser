@@ -15,7 +15,7 @@
 
 ## ✨ Fitur Utama
 
-- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara *real-time* dengan pemain lain di dalam satu ruang (*room*).
+- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara *real-time* dengan pemain lain (termasuk *bot* AI canggih) di dalam satu ruang (*room*).
 - **Generator Koordinat Dinamis**: Mulai permainan dari tingkat kesulitan yang dapat disesuaikan—mulai dari acak secara global, per benua, negara spesifik, hingga ke tingkat presisi wilayah kota.
 - **Scoring System berbasis Haversine**: Perhitungan skor yang presisi menggunakan kurva penyusutan (*exponential decay*) berdasarkan Formula Haversine. Semakin akurat jarak tebakan dari posisi asli, semakin tinggi poin yang dapat diraih.
 - **AI-Powered Guide (Opsional)**: Mendukung integrasi kecerdasan buatan (*AI*) untuk menyajikan deskripsi atau petunjuk lokasi apabila pemain mengalami kesulitan. Sistem ini fleksibel dan dapat dihubungkan dengan berbagai AI Provider seperti Google (Gemini) maupun OpenAI.

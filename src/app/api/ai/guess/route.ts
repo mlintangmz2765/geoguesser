@@ -15,14 +15,11 @@ export async function POST(req: Request) {
 
         if (!AI_API_KEY || !GOOGLE_MAPS_API_KEY) {
             console.error("Missing API Keys for AI Bot.");
-            // Fallback to random nearby guess if APIs not configured
             return NextResponse.json({
                 lat: lat + (Math.random() - 0.5) * 2,
                 lng: lng + (Math.random() - 0.5) * 2
             });
         }
-
-        // Fetch 4 Street View images (N, E, S, W)
         const headings = [0, 90, 180, 270];
         const base64Images = await Promise.all(headings.map(async (heading) => {
             const url = `https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${lat},${lng}&heading=${heading}&pitch=0&fov=90&key=${GOOGLE_MAPS_API_KEY}`;
@@ -64,7 +61,6 @@ export async function POST(req: Request) {
         const result = await model.generateContent([prompt, ...imageParts]);
         const responseText = result.response.text();
 
-        // Extract JSON from response (handling potential markdown blocks or extra text)
         const jsonMatch = responseText.match(/\{[\s\S]*?\}/);
         if (jsonMatch) {
             const aiGuess = JSON.parse(jsonMatch[0]);
@@ -77,7 +73,6 @@ export async function POST(req: Request) {
 
     } catch (error: any) {
         console.error("AI Guess Error:", error);
-        // Fallback guess on error
         return NextResponse.json({
             lat: 0 + (Math.random() - 0.5) * 10,
             lng: 0 + (Math.random() - 0.5) * 10

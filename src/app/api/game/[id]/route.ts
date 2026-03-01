@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import db from '@/lib/db';
+import { getLocationDetailsFromCoords } from '@/lib/map-utils';
 
 export async function GET(
     request: Request,
@@ -86,7 +87,7 @@ export async function PATCH(
         const token = authHeader.split(' ')[1];
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
-        const { timeLeft, currentHint, hintUsed } = await req.json();
+        const { timeLeft, currentHint, hintUsed, location } = await req.json();
         const { id: gameId } = await params;
 
         if (timeLeft !== undefined) {
@@ -97,6 +98,25 @@ export async function PATCH(
         }
         if (hintUsed !== undefined) {
             await db.query('UPDATE games SET hint_used = ? WHERE id = ? AND user_id = ?', [hintUsed ? 1 : 0, gameId, decoded.id]);
+        }
+        if (location !== undefined) {
+            const [games]: any = await db.query('SELECT locations_json, current_round FROM games WHERE id = ? AND user_id = ?', [gameId, decoded.id]);
+            if (games[0]) {
+                const currentRound = games[0].current_round;
+                const locs = JSON.parse(games[0].locations_json);
+                if (locs[currentRound]) {
+                    const details = await getLocationDetailsFromCoords(location.lat, location.lng);
+                    locs[currentRound] = {
+                        ...locs[currentRound],
+                        lat: location.lat,
+                        lng: location.lng,
+                        name: details?.city || details?.state || details?.country || locs[currentRound].name,
+                        country: details?.countryLong || details?.country || locs[currentRound].country,
+                        countryIso: details?.country || locs[currentRound].countryIso
+                    };
+                    await db.query('UPDATE games SET locations_json = ? WHERE id = ? AND user_id = ?', [JSON.stringify(locs), gameId, decoded.id]);
+                }
+            }
         }
 
         return NextResponse.json({ success: true });
