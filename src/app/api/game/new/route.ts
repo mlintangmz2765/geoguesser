@@ -137,7 +137,8 @@ export async function POST(req: Request) {
             const maxRetries = 30;
             const step = maxJitter / maxRetries;
 
-            const isSparse = expectedRegion?.countryIso ? SPARSE_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso.toUpperCase()) : false;
+            const isBroadScope = ["global", "continent", "subcontinent"].includes(region_type);
+            const isSparse = !isBroadScope && expectedRegion?.countryIso ? SPARSE_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso.toUpperCase()) : false;
             let targetCities: any[] = [];
 
             if (isSparse) {
@@ -268,7 +269,8 @@ export async function POST(req: Request) {
             const cities = getCitiesForCountry(ciso);
             const pts = cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
             const bbox = getPointsBBox(pts, 0.5);
-            const isSparse = SPARSE_STREETVIEW_COUNTRIES.has(ciso.toUpperCase());
+            const isBroadScope = ["global", "continent", "subcontinent"].includes(region_type);
+            const isSparse = !isBroadScope && SPARSE_STREETVIEW_COUNTRIES.has(ciso.toUpperCase());
 
             const maxFallbackRetries = 30;
 
