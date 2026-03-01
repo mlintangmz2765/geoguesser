@@ -4,7 +4,7 @@ export function calculateScore(distance: number, decayKm: number): number {
     return Math.max(0, Math.round(score));
 }
 
-export function getScoreFeedback(score: number, maxScore: number, isHintUsed: boolean): { message: string, color: string } {
+export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: boolean): { message: string, color: string } {
     const percentage = (score / maxScore) * 100;
 
     let baseFeedback;
