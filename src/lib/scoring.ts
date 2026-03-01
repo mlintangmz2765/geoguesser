@@ -1,7 +1,10 @@
-export function calculateScore(distance: number, decayKm: number): number {
-    if (distance <= 0) return 5000;
+export function calculateScore(distance: number, decayKm: number, perfectThresholdKm: number = 0.025, isHintUsed: boolean = false): number {
+    if (distance <= perfectThresholdKm) return isHintUsed ? 3500 : 5000;
+
     const score = 5000 * Math.exp(-10 * (distance / (decayKm || 14916)));
-    return Math.max(0, Math.round(score));
+    const finalScore = isHintUsed ? score * 0.7 : score;
+
+    return Math.max(0, Math.round(finalScore));
 }
 
 export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: boolean): { message: string, color: string } {
@@ -9,23 +12,23 @@ export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: 
 
     let baseFeedback;
     if (percentage >= 99.9) {
-        baseFeedback = { message: "Luar Biasa! Lokasi yang sangat tepat.", color: "text-green-400" };
+        baseFeedback = { message: "Sangat Tepat!", color: "text-green-400" };
     } else if (percentage >= 95) {
-        baseFeedback = { message: "Bagus Sekali! Anda hampir menemukannya.", color: "text-green-400" };
+        baseFeedback = { message: "Hampir Tepat!", color: "text-green-400" };
     } else if (percentage >= 80) {
-        baseFeedback = { message: "Kerja Bagus! Anda sangat dekat.", color: "text-blue-400" };
+        baseFeedback = { message: "Sangat Dekat!", color: "text-blue-400" };
     } else if (percentage >= 50) {
-        baseFeedback = { message: "Lumayan. Anda berada di daerah yang benar.", color: "text-yellow-400" };
+        baseFeedback = { message: "Lumayan.", color: "text-yellow-400" };
     } else if (percentage >= 20) {
-        baseFeedback = { message: "Kurang Tepat. Anda berada di negara/wilayah yang benar.", color: "text-orange-400" };
+        baseFeedback = { message: "Kurang Tepat.", color: "text-orange-400" };
     } else {
-        baseFeedback = { message: "Jauh Sekali. Teruslah mencoba!", color: "text-red-400" };
+        baseFeedback = { message: "Jauh Sekali.", color: "text-red-400" };
     }
 
     if (isHintUsed) {
         return {
             ...baseFeedback,
-            message: `${baseFeedback.message} (Termasuk Penalti AI 30%)`
+            message: `${baseFeedback.message} (AI -30%)`
         };
     }
 
