@@ -201,10 +201,10 @@ io.on("connection", (socket) => {
 
             if (room.host_id !== socket.user.id || state.players.guest) return;
 
-            await pool.query('UPDATE multiplayer_rooms SET guest_id = 3, guest_username = ? WHERE id = ?', ["AI", roomId]);
+            await pool.query('UPDATE multiplayer_rooms SET guest_id = 1, guest_username = ? WHERE id = ?', ["AI", roomId]);
 
             state.players.guest = {
-                id: 3,
+                id: 1,
                 username: "AI",
                 socketId: "ai-bot",
                 ready: true,

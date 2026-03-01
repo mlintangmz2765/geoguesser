@@ -567,8 +567,8 @@ export default function MultiplayerRoom() {
     return (
         <div className="h-screen w-full bg-black relative overflow-hidden flex flex-col">
             {!gameStarted && (
-                <div className="absolute inset-0 z-50 bg-[#020617] flex items-center justify-center p-6 overflow-y-auto">
-                    <div className="max-w-4xl w-full space-y-12 py-10">
+                <div className="absolute inset-0 z-[110] bg-[#020617] flex items-center justify-center p-6 overflow-y-auto pt-28">
+                    <div className="max-w-4xl w-full space-y-12 pt-28 pb-10">
                         <div className="text-center space-y-4">
                             <motion.div
                                 initial={{ scale: 0.8, opacity: 0 }}
@@ -745,7 +745,7 @@ export default function MultiplayerRoom() {
             {gameStarted && (
                 <>
                     {!result && !summary && (
-                        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-6 pointer-events-none">
+                        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-[70] w-full max-w-4xl px-6 pointer-events-none">
                             <div className="flex items-center justify-between gap-4">
                                 <HUDCard label="Ronde" value={`${roundInfo?.number || 1} / ${roundInfo?.total || 5}`} icon={<NavIcon className="w-4 h-4" />} />
                                 <div className="flex flex-col items-center gap-2">
@@ -820,7 +820,7 @@ export default function MultiplayerRoom() {
                         </div>
                     )}
 
-                    <div className="absolute right-6 top-24 z-50">
+                    <div className="absolute right-6 top-48 z-50">
                         <Compass heading={heading} />
                     </div>
 
@@ -830,7 +830,7 @@ export default function MultiplayerRoom() {
                                 initial={{ opacity: 0, x: -20 }}
                                 animate={{ opacity: 1, x: 0 }}
                                 exit={{ opacity: 0, x: -20 }}
-                                className="absolute left-6 top-32 z-50 max-w-sm"
+                                className="absolute left-6 top-56 z-50 max-w-sm"
                             >
                                 <div className="bg-black/60 backdrop-blur-xl p-6 rounded-[2.5rem] border border-white/10 shadow-2xl relative overflow-hidden group">
                                     <div className="absolute top-0 right-0 p-4 opacity-20">
@@ -880,7 +880,7 @@ export default function MultiplayerRoom() {
                                 exit={{ opacity: 0 }}
                                 className="absolute inset-0 z-[100] bg-black/80 backdrop-blur-xl flex flex-col md:flex-row"
                             >
-                                <div className="w-full md:w-[450px] p-10 flex flex-col justify-between border-r border-white/5 bg-black/40 relative">
+                                <div className="w-full md:w-[450px] pt-28 p-10 flex flex-col justify-between border-r border-white/5 bg-black/40 relative overflow-y-auto custom-scrollbar">
                                     <div className="space-y-8">
                                         <div className="space-y-4">
                                             <div className="w-14 h-14 bg-emerald-500/20 rounded-2xl flex items-center justify-center border border-emerald-500/30">

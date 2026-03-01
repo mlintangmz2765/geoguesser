@@ -40,7 +40,7 @@ export default function Navigation() {
     ];
 
     return (
-        <nav className="fixed top-0 left-0 right-0 z-50 bg-[#020617]/80 backdrop-blur-xl border-b border-white/10">
+        <nav className="fixed top-0 left-0 right-0 z-[1000] bg-[#020617]/80 backdrop-blur-xl border-b border-white/10">
             <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
                 <Link href="/dashboard" className="flex items-center gap-3 group">
                     <img src="/geoguesser.png" alt="GeoGuesser" className="w-10 h-10 rounded-xl group-hover:scale-110 transition-transform" />

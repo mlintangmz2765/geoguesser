@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `username` (`username`),
   UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+INSERT IGNORE INTO `users` (`id`, `username`, `email`, `password_hash`) VALUES (1, 'AI', 'ai@geoguesser.local', 'system_user_no_login');
 
 CREATE TABLE IF NOT EXISTS `games` (
   `id` varchar(100) NOT NULL,

@@ -15,7 +15,8 @@
 
 ## ✨ Fitur Utama
 
-- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara *real-time* dengan pemain lain (termasuk *bot* AI canggih) di dalam satu ruang (*room*).
+- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara *real-time* dengan pemain lain di dalam satu ruang (*room*).
+- **AI Multiplayer Bot**: Jika tidak ada lawan manusia, Anda dapat menambahkan *bot* AI canggih ke dalam ruang permainan. *Bot* ini akan melakukan tebakan secara otomatis berdasarkan analisis visual lokasi (menggunakan integrasi AI Vision).
 - **Generator Koordinat Dinamis**: Mulai permainan dari tingkat kesulitan yang dapat disesuaikan—mulai dari acak secara global, per benua, negara spesifik, hingga ke tingkat presisi wilayah kota.
 - **Scoring System berbasis Haversine**: Perhitungan skor yang presisi menggunakan kurva penyusutan (*exponential decay*) berdasarkan Formula Haversine. Semakin akurat jarak tebakan dari posisi asli, semakin tinggi poin yang dapat diraih.
 - **AI-Powered Guide (Opsional)**: Mendukung integrasi kecerdasan buatan (*AI*) untuk menyajikan deskripsi atau petunjuk lokasi apabila pemain mengalami kesulitan. Sistem ini fleksibel dan dapat dihubungkan dengan berbagai AI Provider seperti Google (Gemini) maupun OpenAI.
@@ -75,13 +76,17 @@ Panduan bagi pengembang yang berminat untuk meninjau atau menjalankan kode sumbe
    # App Secret
    JWT_SECRET=susun_frasa_rahasia_anda
 
-   # Google Maps API Key (Required)
-   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=kunci_api_maps_anda
+    # Google Maps API Key (Required)
+    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=kunci_api_maps_anda
 
-   # Optional AI Integration
-   AI_PROVIDER=google 
-   AI_MODEL=gemini-flash-latest
-   AI_API_KEY=kunci_api_ai_anda
+    # Socket.io Configuration (Production)
+    # Gunakan domain/IP publik jika dideploy ke VPS
+    NEXT_PUBLIC_SOCKET_URL=http://localhost:3001
+
+    # Optional AI Integration
+    AI_PROVIDER=google 
+    AI_MODEL=gemini-flash-latest
+    AI_API_KEY=kunci_api_ai_anda
    ```
 
 4. **Install Dependencies:**
@@ -110,6 +115,43 @@ Opsi stabil untuk menjaga siklus hidup aplikasi Node.js di server:
    ```bash
    pm2 start ecosystem.config.js
    ```
+
+### 🔒 Nginx Reverse Proxy (Recommended for HTTPS)
+
+Untuk menghindari error **Mixed Content** saat menggunakan HTTPS, gunakan Nginx sebagai reverse proxy yang menangani SSL untuk kedua port (3000 & 3001):
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name domain-anda.com;
+
+    # SSL Config (Certbot)
+    ssl_certificate /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    # Frontend (Next.js)
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    # Backend (Socket.io)
+    location /socket.io/ {
+        proxy_pass http://localhost:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+    }
+}
+```
+
+Pastikan variabel `.env` di server diatur ke domain Anda:
+`NEXT_PUBLIC_SOCKET_URL=https://domain-anda.com`
 
 **Metode 2: Menggunakan Docker Compose (Recommended)**
 Menghadirkan isolasi lingkungan yang konsisten untuk menghindari konflik antar dependensi:

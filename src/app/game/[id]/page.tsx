@@ -553,11 +553,11 @@ export default function GamePage() {
                 </div>
             )}
 
-            <div className="absolute top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+            <div className="absolute top-48 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
                 <Compass heading={heading} />
             </div>
 
-            <div className="absolute top-6 left-6 right-6 flex justify-between items-start z-50 pointer-events-none">
+            <div className="absolute top-24 left-6 right-6 flex justify-between items-start z-50 pointer-events-none">
                 <div className="flex gap-4">
                     <HUDCard
                         label="Ronde"
@@ -590,7 +590,7 @@ export default function GamePage() {
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -20 }}
-                        className="absolute left-6 top-32 z-50 max-w-sm"
+                        className="absolute left-6 top-56 z-50 max-w-sm"
                     >
                         <div className="bg-black/60 backdrop-blur-xl p-6 rounded-[2.5rem] border border-white/10 shadow-2xl relative overflow-hidden group">
                             <div className="absolute top-0 right-0 p-4 opacity-20">
@@ -695,7 +695,7 @@ export default function GamePage() {
                         exit={{ opacity: 0 }}
                         className="absolute inset-0 z-[100] bg-black/80 backdrop-blur-xl flex flex-col md:flex-row"
                     >
-                        <div className="w-full md:w-[450px] p-10 flex flex-col justify-between border-r border-white/5 bg-black/40 relative">
+                        <div className="w-full md:w-[450px] pt-28 p-10 flex flex-col justify-between border-r border-white/5 bg-black/40 relative overflow-y-auto custom-scrollbar">
                             <div className="space-y-12">
                                 <div className="space-y-4">
                                     <div className="flex items-center gap-3">

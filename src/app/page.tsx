@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import GlobeDemo from "@/components/globe-demo";
 import { Globe2, LogIn, UserPlus } from "lucide-react";
@@ -10,6 +10,13 @@ export default function LandingPage() {
   const [formData, setFormData] = useState({ username: "", email: "", password: "", login: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      window.location.href = "/dashboard";
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
