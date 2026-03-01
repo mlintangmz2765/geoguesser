@@ -117,7 +117,7 @@ export async function POST(req: Request) {
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
         const { region_type, region_value, countryIso, stateIso, total_rounds = 5, hints_enabled = true } = await req.json();
-        let selected: { name: string; country: string; lat: number; lng: number; countryIso?: string | null }[] = [];
+        let selected: { name: string; country: string; lat: number; lng: number; countryIso?: string | null; pano_id?: string }[] = [];
         const roundsToGenerate = parseInt(total_rounds.toString()) || 5;
 
         const [rows]: any = await db.query(
@@ -196,7 +196,8 @@ export async function POST(req: Request) {
                         country: resolvedCountry,
                         countryIso: expectedRegion?.countryIso || null,
                         lat: finalLat,
-                        lng: finalLng
+                        lng: finalLng,
+                        pano_id: check.pano_id
                     });
                     return true;
                 }
@@ -253,7 +254,8 @@ export async function POST(req: Request) {
                             country: resolvedCountry,
                             countryIso: expectedRegion?.countryIso || null,
                             lat: finalLat,
-                            lng: finalLng
+                            lng: finalLng,
+                            pano_id: check.pano_id
                         });
                         return true;
                     }
@@ -312,7 +314,8 @@ export async function POST(req: Request) {
                         country: resolvedCountry,
                         countryIso: ciso,
                         lat: finalLat,
-                        lng: finalLng
+                        lng: finalLng,
+                        pano_id: check.pano_id
                     });
                     return true;
                 }

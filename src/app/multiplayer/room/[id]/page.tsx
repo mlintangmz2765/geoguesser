@@ -373,6 +373,7 @@ export default function MultiplayerRoom() {
             setPanorama(pano);
             setStreetViewReady(false);
             const countryIso = (room as any)?.selected_location?.countryIso || (roundInfo as any)?.location?.countryIso;
+            const panoId = (room as any)?.selected_location?.pano_id || (roundInfo as any)?.location?.pano_id;
             const isBroadScope = ["global", "continent", "subcontinent"].includes(room?.region_type);
             const strict = isBroadScope || (countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true);
 
@@ -381,7 +382,7 @@ export default function MultiplayerRoom() {
                     socket.emit("player-relocate", { location: finalPos });
                 }
                 setStreetViewReady(true);
-            });
+            }, panoId);
         }
     };
 

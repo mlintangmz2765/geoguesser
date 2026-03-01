@@ -347,6 +347,7 @@ export default function GamePage() {
         setPanorama(pano);
         setStreetViewReady(false);
         const countryIso = roundInfo?.location?.countryIso;
+        const panoId = roundInfo?.location?.pano_id;
         const isBroadScope = ["global", "continent", "subcontinent"].includes(game?.region_type);
         const strict = isBroadScope || (countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true);
 
@@ -355,7 +356,7 @@ export default function GamePage() {
                 await syncLocation(finalPos);
             }
             setStreetViewReady(true);
-        });
+        }, panoId);
     };
 
     useEffect(() => {
