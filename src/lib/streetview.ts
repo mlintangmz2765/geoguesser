@@ -1,9 +1,21 @@
-export async function checkStreetView(lat: number, lng: number, radius = 1000, source = 'outdoor'): Promise<{ ok: boolean; lat?: number; lng?: number }> {
+export const SPARSE_STREETVIEW_COUNTRIES = new Set([
+    'AF', 'DZ', 'AO', 'AG', 'AM', 'AZ', 'BS', 'BH', 'BB', 'BY', 'BZ', 'BJ', 'BA', 'BN', 'BF', 'BI', 'TD', 'DM', 'SV', 'ER', 'ET', 'FJ', 'GA', 'GM', 'GD', 'GN', 'GQ', 'GW', 'GY', 'HT', 'HN', 'IQ', 'IR', 'JM', 'DJ', 'CM', 'MH', 'SB', 'KI', 'KM', 'KP', 'CU', 'KW', 'LR', 'LY', 'MW', 'MA', 'MR', 'MU', 'FM', 'MD', 'MZ', 'NA', 'NR', 'NP', 'NE', 'NI', 'PW', 'PG', 'PY', 'CF', 'CD', 'CG', 'KN', 'LC', 'VC', 'WS', 'SC', 'SL', 'SO', 'SD', 'SS', 'SY', 'SR', 'TJ', 'CV', 'TL', 'CN', 'TG', 'TO', 'TT', 'TM', 'TV', 'UZ', 'VE', 'YE', 'ZM', 'ZW', 'VN', 'LA', 'MM', 'SA', 'OM', 'ML', 'EG', 'CI', 'RW', 'TZ'
+]);
+
+export async function checkStreetView(
+    lat: number,
+    lng: number,
+    radius = 1000,
+    source = 'outdoor',
+    countryIso?: string
+): Promise<{ ok: boolean; lat?: number; lng?: number }> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
         console.error("Google Maps API Key missing in environment");
         return { ok: true };
     }
+
+    const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
 
     try {
         let url = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}&radius=${radius}`;
@@ -16,7 +28,7 @@ export async function checkStreetView(lat: number, lng: number, radius = 1000, s
 
         if (data.status === "OK") {
             const isGoogleImage = data.copyright && data.copyright.includes('Google');
-            if (!isGoogleImage) {
+            if (!isGoogleImage && strict) {
                 return { ok: false };
             }
 
@@ -44,7 +56,7 @@ export async function checkStreetView(lat: number, lng: number, radius = 1000, s
     }
 }
 
-export function findStreetView(panorama: any, pos: { lat: number; lng: number }, google: any, callback: (pos: { lat: number; lng: number }) => void) {
+export function findStreetView(panorama: any, pos: { lat: number; lng: number }, google: any, strict: boolean, callback: (pos: { lat: number; lng: number }) => void) {
     const service = new google.maps.StreetViewService();
     const geocoder = new google.maps.Geocoder();
 
@@ -68,7 +80,7 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
         service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
             const isGoogle = data && data.copyright && data.copyright.includes('Google');
 
-            if (status === 'OK' && isGoogle && data.location && data.location.latLng) {
+            if (status === 'OK' && (isGoogle || !strict) && data.location && data.location.latLng) {
                 const finalPos = {
                     lat: data.location.latLng.lat(),
                     lng: data.location.latLng.lng()
@@ -84,7 +96,7 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
                 const tryDefault = () => {
                     service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, async (fallbackData: any, fallbackStatus: string) => {
                         const fallbackIsGoogle = fallbackData && fallbackData.copyright && fallbackData.copyright.includes('Google');
-                        const isOk = fallbackStatus === 'OK' && fallbackIsGoogle && fallbackData.location && fallbackData.location.latLng;
+                        const isOk = fallbackStatus === 'OK' && (fallbackIsGoogle || !strict) && fallbackData.location && fallbackData.location.latLng;
                         const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
 
                         if (isOk && !firstStaticPos) {

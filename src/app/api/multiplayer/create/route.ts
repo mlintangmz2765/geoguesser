@@ -67,7 +67,7 @@ export async function POST(req: Request) {
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
         const { region_type, region_value, countryIso, stateIso, total_rounds = 5, hints_enabled = true } = await req.json();
-        let selected: { name: string; country: string; lat: number; lng: number }[] = [];
+        let selected: { name: string; country: string; lat: number; lng: number; countryIso?: string | null }[] = [];
         const roundsToGenerate = parseInt(total_rounds.toString()) || 5;
 
         const [rows]: any = await db.query(
@@ -81,7 +81,7 @@ export async function POST(req: Request) {
             return history.includes(key);
         };
 
-        const validateAndAdd = async (loc: any) => {
+        const validateAndAdd = async (loc: any, ciso?: string) => {
             let currentLoc = loc;
             for (let i = 0; i < 15; i++) {
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) {
@@ -90,10 +90,11 @@ export async function POST(req: Request) {
                     continue;
                 }
 
-                const check = await checkStreetView(currentLoc.lat, currentLoc.lng);
+                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, 1000, 'outdoor', ciso);
                 if (check.ok) {
                     selected.push({
                         ...currentLoc,
+                        countryIso: ciso || null,
                         lat: check.lat || currentLoc.lat,
                         lng: check.lng || currentLoc.lng
                     });
@@ -109,7 +110,8 @@ export async function POST(req: Request) {
 
         const globalFallback = async () => {
             const fallbackCountries = countriesData as any[];
-            while (true) {
+            let attempts = 0;
+            while (attempts < 20) {
                 const c = fallbackCountries[Math.floor(Math.random() * fallbackCountries.length)];
                 const cities = getCitiesForCountry(c.iso2);
                 let rawLoc;
@@ -129,15 +131,17 @@ export async function POST(req: Request) {
                         lng: parseFloat(c.longitude)
                     };
                 }
-                const check = await checkStreetView(rawLoc.lat, rawLoc.lng);
+                const check = await checkStreetView(rawLoc.lat, rawLoc.lng, 1000 + (attempts * 1000), 'outdoor', c.iso2);
                 if (check.ok) {
                     selected.push({
                         ...rawLoc,
+                        countryIso: c.iso2,
                         lat: check.lat || rawLoc.lat,
                         lng: check.lng || rawLoc.lng
                     });
                     return;
                 }
+                attempts++;
             }
         };
 
@@ -164,7 +168,7 @@ export async function POST(req: Request) {
                             lng: parseFloat(c.longitude)
                         };
                     }
-                    const ok = await validateAndAdd(rawLoc);
+                    const ok = await validateAndAdd(rawLoc, c.iso2);
                     if (!ok) await globalFallback();
                 }
             }
@@ -193,7 +197,7 @@ export async function POST(req: Request) {
                             lng: parseFloat(c.longitude)
                         };
                     }
-                    const ok = await validateAndAdd(rawLoc);
+                    const ok = await validateAndAdd(rawLoc, c.iso2);
                     if (!ok) await globalFallback();
                 }
             }
@@ -211,7 +215,7 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        });
+                        }, countryIso);
                         if (!ok) await globalFallback();
                     }
                 }
@@ -219,15 +223,15 @@ export async function POST(req: Request) {
                 const center = { lat: parseFloat(country?.latitude || '0'), lng: parseFloat(country?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
                     const pt = generateRandomNear(center, 100);
-                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng });
+                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, countryIso);
                     if (!ok) await globalFallback();
                 }
             }
         } else if (region_type === 'province' && countryIso && stateIso) {
             const cities = getCitiesForCountry(countryIso);
-            const provinceCities = cities.filter(c => c.state_code === stateIso);
-            const state = (statesData as any[]).find((s: any) => s.country_code === countryIso && s.iso2 === stateIso);
-            const stateName = state?.name || region_value;
+            const provinceCities = cities.filter((c: any) => c.state_code === stateIso || c.state_name === stateIso);
+            const state = (statesData as any[]).find((s: any) => s.country_code === countryIso && (s.iso2 === stateIso || s.name === stateIso));
+            const stateName = state?.name || stateIso;
             const country = (countriesData as any[]).find(c => c.iso2 === countryIso);
             const countryName = country?.name || countryIso;
 
@@ -241,15 +245,15 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        });
+                        }, countryIso);
                         if (!ok) await globalFallback();
                     }
                 }
             } else {
                 const center = { lat: parseFloat(state?.latitude || '0'), lng: parseFloat(state?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
-                    const pt = generateRandomNear(center, 30);
-                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng });
+                    const pt = generateRandomNear(center, 50);
+                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, countryIso);
                     if (!ok) await globalFallback();
                 }
             }
@@ -263,8 +267,8 @@ export async function POST(req: Request) {
                 : { lat: 0, lng: 0 };
 
             while (selected.length < roundsToGenerate) {
-                const pt = generateRandomNear(center, 5);
-                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng });
+                const pt = generateRandomNear(center, 10);
+                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, countryIso);
                 if (!ok) await globalFallback();
             }
         }
@@ -287,7 +291,7 @@ export async function POST(req: Request) {
                 dynamicBbox = getPointsBBox(cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
             } else if (region_type === 'province') {
                 const cities = getCitiesForCountry(countryIso!);
-                const provinceCities = cities.filter(c => c.state_code === stateIso);
+                const provinceCities = cities.filter((c: any) => c.state_code === stateIso || c.state_name === stateIso);
                 dynamicBbox = getPointsBBox(provinceCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
             } else if (region_type === 'city') {
                 const cities = countryIso ? getCitiesForCountry(countryIso) : [];
@@ -305,9 +309,9 @@ export async function POST(req: Request) {
 
         const roomId = uuidv4().slice(0, 8).toUpperCase();
         await db.query(`
-      INSERT INTO multiplayer_rooms (id, host_id, host_username, region_type, region_value, total_rounds, status, locations_json, hints_enabled, decay_km)
-      VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)
-    `, [roomId, decoded.id, decoded.username, region_type || 'global', region_value || 'global', roundsToGenerate, JSON.stringify(selected), hints_enabled ? 1 : 0, finalDecayKm]);
+          INSERT INTO multiplayer_rooms (id, host_id, host_username, region_type, region_value, total_rounds, status, locations_json, hints_enabled, decay_km)
+          VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)
+        `, [roomId, decoded.id, decoded.username, region_type || 'global', region_value || 'global', roundsToGenerate, JSON.stringify(selected), hints_enabled ? 1 : 0, finalDecayKm]);
 
         return NextResponse.json({ room_id: roomId, status: 'waiting' });
     } catch (err) {

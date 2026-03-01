@@ -1,36 +1,33 @@
-export function calculateScore(distanceKm: number, decayKm: number, perfectThresholdKm: number, hintUsed: boolean = false): number {
-    const MAX_SCORE = 5000;
-
-
-    if (distanceKm <= perfectThresholdKm) {
-        return hintUsed ? Math.round(MAX_SCORE * 0.7) : MAX_SCORE;
-    }
-
-
-    let score = Math.max(0, Math.round(MAX_SCORE * Math.exp(-10 * (distanceKm / decayKm))));
-
-    if (hintUsed) {
-        score = Math.round(score * 0.7);
-    }
-
-    return Math.min(score, MAX_SCORE);
+export function calculateScore(distance: number, decayKm: number): number {
+    if (distance <= 0) return 5000;
+    const score = 5000 * Math.exp(-10 * (distance / (decayKm || 14916)));
+    return Math.max(0, Math.round(score));
 }
 
+export function getScoreFeedback(score: number, maxScore: number, isHintUsed: boolean): { message: string, color: string } {
+    const percentage = (score / maxScore) * 100;
 
-
-export function getFeedbackMessage(score: number, distanceKm: number | null = 0, hintUsed: boolean = false): string {
-    if (score === 0) {
-        if (distanceKm === 0 || distanceKm === null) return "WAKTU HABIS!";
-        return "MELESAT JAUH!";
+    let baseFeedback;
+    if (percentage >= 99.9) {
+        baseFeedback = { message: "Luar Biasa! Lokasi yang sangat tepat.", color: "text-green-400" };
+    } else if (percentage >= 95) {
+        baseFeedback = { message: "Bagus Sekali! Anda hampir menemukannya.", color: "text-green-400" };
+    } else if (percentage >= 80) {
+        baseFeedback = { message: "Kerja Bagus! Anda sangat dekat.", color: "text-blue-400" };
+    } else if (percentage >= 50) {
+        baseFeedback = { message: "Lumayan. Anda berada di daerah yang benar.", color: "text-yellow-400" };
+    } else if (percentage >= 20) {
+        baseFeedback = { message: "Kurang Tepat. Anda berada di negara/wilayah yang benar.", color: "text-orange-400" };
+    } else {
+        baseFeedback = { message: "Jauh Sekali. Teruslah mencoba!", color: "text-red-400" };
     }
 
-    const MAX_SCORE = 5000;
-    const effectiveMax = hintUsed ? MAX_SCORE * 0.7 : MAX_SCORE;
-    const ratio = score / effectiveMax;
+    if (isHintUsed) {
+        return {
+            ...baseFeedback,
+            message: `${baseFeedback.message} (Termasuk Penalti AI 30%)`
+        };
+    }
 
-    if (score === MAX_SCORE || (hintUsed && score === effectiveMax)) return "SEMPURNA!";
-    if (ratio < 0.2) return "COBA LAGI!";
-    if (ratio < 0.6) return "BAGUS!";
-    if (ratio < 0.9) return "HEBAT!";
-    return "LUAR BIASA!";
+    return baseFeedback;
 }

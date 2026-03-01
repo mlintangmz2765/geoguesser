@@ -6,11 +6,9 @@ import countriesData from '@/data/countries.json';
 import statesData from '@/data/states.json';
 import { readFileSync, existsSync } from 'fs';
 import path from 'path';
-import { checkStreetView } from '@/lib/streetview';
+import { checkStreetView, SPARSE_STREETVIEW_COUNTRIES } from '@/lib/streetview';
 import { getLocationDetailsFromCoords, haversineDistance } from '@/lib/map-utils';
 import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const NO_STREETVIEW_COUNTRIES = new Set(['CN', 'KP', 'BY', 'SD', 'SY', 'AF']);
 
 async function generateAICoordinates(regionName: string, regionType: string): Promise<{ lat: number, lng: number } | null> {
     const apiKey = process.env.AI_API_KEY;
@@ -119,7 +117,7 @@ export async function POST(req: Request) {
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
 
         const { region_type, region_value, countryIso, stateIso, total_rounds = 5, hints_enabled = true } = await req.json();
-        let selected: { name: string; country: string; lat: number; lng: number }[] = [];
+        let selected: { name: string; country: string; lat: number; lng: number; countryIso?: string | null }[] = [];
         const roundsToGenerate = parseInt(total_rounds.toString()) || 5;
 
         const [rows]: any = await db.query(
@@ -139,7 +137,7 @@ export async function POST(req: Request) {
             const maxRetries = 30;
             const step = maxJitter / maxRetries;
 
-            const isSparse = expectedRegion?.countryIso ? NO_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso) : false;
+            const isSparse = expectedRegion?.countryIso ? SPARSE_STREETVIEW_COUNTRIES.has(expectedRegion.countryIso.toUpperCase()) : false;
             let targetCities: any[] = [];
 
             if (isSparse) {
@@ -168,7 +166,7 @@ export async function POST(req: Request) {
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) continue;
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 1500);
                 const source = isSparse ? 'default' : 'outdoor';
-                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius, source);
+                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius, source, expectedRegion?.countryIso);
                 if (check.ok) {
                     const finalLat = check.lat || currentLoc.lat;
                     const finalLng = check.lng || currentLoc.lng;
@@ -195,6 +193,7 @@ export async function POST(req: Request) {
                         ...currentLoc,
                         name: resolvedName,
                         country: resolvedCountry,
+                        countryIso: expectedRegion?.countryIso || null,
                         lat: finalLat,
                         lng: finalLng
                     });
@@ -219,12 +218,11 @@ export async function POST(req: Request) {
             const aiTargetRegionName = expectedRegion && expectedRegion.countryIso ? expectedRegion.countryIso : loc.name;
             const aiTargetRegionType = expectedRegion && expectedRegion.stateIso ? 'Province/State' : (expectedRegion && expectedRegion.countryIso ? 'Country' : 'Region');
 
-
             for (let aiAttempt = 0; aiAttempt < 3; aiAttempt++) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
                     const aiSource = isSparse ? 'default' : 'outdoor';
-                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000, aiSource);
+                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000, aiSource, expectedRegion?.countryIso);
                     if (check.ok) {
                         const finalLat = check.lat || aiCoord.lat;
                         const finalLng = check.lng || aiCoord.lng;
@@ -252,6 +250,7 @@ export async function POST(req: Request) {
                             ...loc,
                             name: resolvedName,
                             country: resolvedCountry,
+                            countryIso: expectedRegion?.countryIso || null,
                             lat: finalLat,
                             lng: finalLng
                         });
@@ -263,14 +262,13 @@ export async function POST(req: Request) {
         };
 
         const countryFallback = async (ciso: string, cname: string) => {
-
             const country = (countriesData as any[]).find(c => c.iso2 === ciso);
             if (!country) return false;
 
             const cities = getCitiesForCountry(ciso);
             const pts = cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
             const bbox = getPointsBBox(pts, 0.5);
-            const isSparse = NO_STREETVIEW_COUNTRIES.has(ciso);
+            const isSparse = SPARSE_STREETVIEW_COUNTRIES.has(ciso.toUpperCase());
 
             const maxFallbackRetries = 30;
 
@@ -289,7 +287,7 @@ export async function POST(req: Request) {
                 }
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 2000);
                 const source = isSparse ? 'default' : 'outdoor';
-                const check = await checkStreetView(pt.lat, pt.lng, searchRadius, source);
+                const check = await checkStreetView(pt.lat, pt.lng, searchRadius, source, ciso);
                 if (check.ok) {
                     const finalLat = check.lat || pt.lat;
                     const finalLng = check.lng || pt.lng;
@@ -302,15 +300,15 @@ export async function POST(req: Request) {
                     let resolvedCountry = cname;
 
                     const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
-                    if (!reverseLoc || reverseLoc.country !== ciso) {
-                        continue;
+                    if (reverseLoc) {
+                        resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || cname;
+                        resolvedCountry = reverseLoc.countryLong || cname;
                     }
-                    resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || cname;
-                    resolvedCountry = reverseLoc.countryLong || cname;
 
                     selected.push({
                         name: resolvedName,
                         country: resolvedCountry,
+                        countryIso: ciso,
                         lat: finalLat,
                         lng: finalLng
                     });
@@ -320,59 +318,13 @@ export async function POST(req: Request) {
             return false;
         };
 
-        const globalFallback = async (continent?: string, subcontinent?: string) => {
-            let availableCountries = countriesData as any[];
-            if (continent) availableCountries = availableCountries.filter(c => c.region === continent);
-            else if (subcontinent) availableCountries = availableCountries.filter(c => c.subregion === subcontinent);
-
-            if (availableCountries.length === 0) availableCountries = countriesData as any[];
-
-            let attempts = 0;
-            while (attempts < 50) {
-                attempts++;
-                const c = availableCountries[Math.floor(Math.random() * availableCountries.length)];
-                const cities = getCitiesForCountry(c.iso2);
-                let rawLoc;
-                if (cities.length > 0) {
-                    const rc = cities[Math.floor(Math.random() * cities.length)];
-                    rawLoc = {
-                        name: rc.name,
-                        country: c.name,
-                        lat: parseFloat(rc.latitude),
-                        lng: parseFloat(rc.longitude)
-                    };
-                } else {
-                    rawLoc = {
-                        name: c.name,
-                        country: c.name,
-                        lat: parseFloat(c.latitude),
-                        lng: parseFloat(c.longitude)
-                    };
-                }
-                const check = await checkStreetView(rawLoc.lat, rawLoc.lng, 10000, 'outdoor');
-                if (check.ok) {
-                    const finalLat = check.lat || rawLoc.lat;
-                    const finalLng = check.lng || rawLoc.lng;
-
-                    let resolvedName = rawLoc.name;
-                    let resolvedCountry = rawLoc.country;
-
-                    const reverseLoc = await getLocationDetailsFromCoords(finalLat, finalLng);
-                    if (reverseLoc) {
-                        resolvedName = reverseLoc.city || reverseLoc.state || reverseLoc.countryLong || rawLoc.name;
-                        resolvedCountry = reverseLoc.countryLong || rawLoc.country;
-                    }
-
-                    selected.push({
-                        name: resolvedName,
-                        country: resolvedCountry,
-                        lat: finalLat,
-                        lng: finalLng
-                    });
-                    return true;
-                }
+        const globalFallback = async () => {
+            const fallbackCountries = countriesData as any[];
+            while (true) {
+                const c = fallbackCountries[Math.floor(Math.random() * fallbackCountries.length)];
+                const ok = await countryFallback(c.iso2, c.name);
+                if (ok) return;
             }
-            return false;
         };
 
         if (region_type === 'global') {
@@ -380,60 +332,19 @@ export async function POST(req: Request) {
                 const chosenCountries = pickRandom(countriesData as any[], roundsToGenerate - selected.length);
                 for (const c of chosenCountries) {
                     if (selected.length >= roundsToGenerate) break;
-                    const cities = getCitiesForCountry(c.iso2);
-                    let rawLoc;
-                    if (cities.length > 0) {
-                        const rc = cities[Math.floor(Math.random() * cities.length)];
-                        rawLoc = {
-                            name: rc.name,
-                            country: c.name,
-                            lat: parseFloat(rc.latitude) || parseFloat(c.latitude),
-                            lng: parseFloat(rc.longitude) || parseFloat(c.longitude)
-                        };
-                    } else {
-                        rawLoc = {
-                            name: c.name,
-                            country: c.name,
-                            lat: parseFloat(c.latitude),
-                            lng: parseFloat(c.longitude)
-                        };
-                    }
-                    const ok = await validateAndAdd(rawLoc, 10000, globalFallback);
-                    if (!ok) return NextResponse.json({ error: 'Gagal menemukan lokasi Street View global' }, { status: 404 });
+                    const ok = await countryFallback(c.iso2, c.name);
+                    if (!ok) await globalFallback();
                 }
             }
         } else if (region_type === 'continent' || region_type === 'subcontinent') {
             const filterKey = region_type === 'continent' ? 'region' : 'subregion';
             const regionCountries = (countriesData as any[]).filter(c => c[filterKey] === region_value);
-
-            const regionCities = regionCountries.flatMap(c => getCitiesForCountry(c.iso2));
-            const pts = regionCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
-            const bbox = getPointsBBox(pts, 2.0);
-
             while (selected.length < roundsToGenerate) {
                 const chosenCountries = pickRandom(regionCountries, roundsToGenerate - selected.length);
                 for (const c of chosenCountries) {
                     if (selected.length >= roundsToGenerate) break;
-                    const cities = getCitiesForCountry(c.iso2);
-                    let rawLoc;
-                    if (cities.length > 0) {
-                        const rc = cities[Math.floor(Math.random() * cities.length)];
-                        rawLoc = {
-                            name: rc.name,
-                            country: c.name,
-                            lat: parseFloat(rc.latitude) || parseFloat(c.latitude),
-                            lng: parseFloat(rc.longitude) || parseFloat(c.longitude)
-                        };
-                    } else {
-                        rawLoc = {
-                            name: c.name,
-                            country: c.name,
-                            lat: parseFloat(c.latitude),
-                            lng: parseFloat(c.longitude)
-                        };
-                    }
-                    const ok = await validateAndAdd(rawLoc, 1000, () => globalFallback(filterKey === 'region' ? region_value : undefined, filterKey === 'subregion' ? region_value : undefined), bbox);
-                    if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${region_value}` }, { status: 404 });
+                    const ok = await countryFallback(c.iso2, c.name);
+                    if (!ok) await globalFallback();
                 }
             }
         } else if (region_type === 'country' && countryIso) {
@@ -441,8 +352,6 @@ export async function POST(req: Request) {
             const country = (countriesData as any[]).find(c => c.iso2 === countryIso);
             const countryName = country?.name || region_value;
             if (cities.length > 0) {
-                const pts = cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
-                const bbox = getPointsBBox(pts, 0.5);
                 while (selected.length < roundsToGenerate) {
                     const chosenCities = pickRandom(cities, roundsToGenerate - selected.length);
                     for (const c of chosenCities) {
@@ -452,28 +361,28 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 500, () => countryFallback(countryIso, countryName), bbox, { countryIso });
-                        if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
+                        }, 500, undefined, undefined, { countryIso });
+                        if (!ok) await globalFallback();
                     }
                 }
             } else {
                 const center = { lat: parseFloat(country?.latitude || '0'), lng: parseFloat(country?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
-                    const pt = generateRandomNear(center, 100);
-                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: pt.lat, lng: pt.lng }, 1000, () => countryFallback(countryIso, countryName), null, { countryIso });
-                    if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${countryName}` }, { status: 404 });
+                    const ok = await validateAndAdd({ name: countryName, country: countryName, lat: center.lat, lng: center.lng }, 500, undefined, undefined, { countryIso });
+                    if (!ok) await globalFallback();
                 }
             }
         } else if (region_type === 'province' && countryIso && stateIso) {
             const cities = getCitiesForCountry(countryIso);
-            const provinceCities = cities.filter(c => c.state_code === stateIso);
-            const state = (statesData as any[]).find(s => s.country_code === countryIso && s.iso2 === stateIso);
-            const stateName = state?.name || region_value;
+            const provinceCities = cities.filter(c => c.state_code === stateIso || c.state_name === stateIso);
+            const state = (statesData as any[]).find((s: any) => s.country_code === countryIso && (s.iso2 === stateIso || s.name === stateIso));
+            const stateName = state?.name || stateIso;
             const country = (countriesData as any[]).find(c => c.iso2 === countryIso);
             const countryName = country?.name || countryIso;
+
             if (provinceCities.length > 0) {
                 const pts = provinceCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) }));
-                const bbox = getPointsBBox(pts, 0.2);
+                const bbox = getPointsBBox(pts, 0.5);
                 while (selected.length < roundsToGenerate) {
                     const chosenCities = pickRandom(provinceCities, roundsToGenerate - selected.length);
                     for (const c of chosenCities) {
@@ -483,16 +392,15 @@ export async function POST(req: Request) {
                             country: countryName,
                             lat: parseFloat(c.latitude),
                             lng: parseFloat(c.longitude)
-                        }, 100, () => countryFallback(countryIso, countryName), bbox, { countryIso, stateIso });
-                        if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
+                        }, 500, undefined, bbox, { countryIso, stateIso });
+                        if (!ok) await globalFallback();
                     }
                 }
             } else {
                 const center = { lat: parseFloat(state?.latitude || '0'), lng: parseFloat(state?.longitude || '0') };
                 while (selected.length < roundsToGenerate) {
-                    const pt = generateRandomNear(center, 30);
-                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: pt.lat, lng: pt.lng }, 200, () => countryFallback(countryIso, countryName), null, { countryIso, stateIso });
-                    if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${stateName}, ${countryName}` }, { status: 404 });
+                    const ok = await validateAndAdd({ name: stateName, country: countryName, lat: center.lat, lng: center.lng }, 50, undefined, undefined, { countryIso, stateIso });
+                    if (!ok) await globalFallback();
                 }
             }
         } else if (region_type === 'city') {
@@ -504,26 +412,20 @@ export async function POST(req: Request) {
                 ? { lat: parseFloat(city.latitude), lng: parseFloat(city.longitude) }
                 : { lat: 0, lng: 0 };
 
-            const bbox = getPointsBBox([center], 0.1);
-
             while (selected.length < roundsToGenerate) {
-                const pt = generateRandomNear(center, 5);
-                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: pt.lat, lng: pt.lng }, 50, () => countryFallback(countryIso, countryName), bbox, { countryIso });
-                if (!ok) return NextResponse.json({ error: `Gagal menemukan lokasi di ${region_value}` }, { status: 404 });
+                const ok = await validateAndAdd({ name: region_value, country: countryName, lat: center.lat, lng: center.lng }, 10, undefined, undefined, { countryIso, city: region_value });
+                if (!ok) await globalFallback();
             }
         }
 
-        let finalDecayKm = 14916; // Default to Global Map Size Constant
+        let finalDecayKm = 14916;
         if (region_type === 'continent' || region_type === 'subcontinent') finalDecayKm = 5000;
         else if (region_type === 'country') finalDecayKm = 2000;
         else if (region_type === 'province') finalDecayKm = 500;
         else if (region_type === 'city') finalDecayKm = 50;
 
-        // Dynamically compute absolute diagonal distance if bbox exists
         if (region_type !== 'global') {
-            // For country/state/continent, calculate actual Map Constant Size
             let dynamicBbox = null;
-
             if (region_type === 'continent' || region_type === 'subcontinent') {
                 const filterKey = region_type === 'continent' ? 'region' : 'subregion';
                 const regionCountries = (countriesData as any[]).filter(c => c[filterKey] === region_value);
@@ -534,7 +436,7 @@ export async function POST(req: Request) {
                 dynamicBbox = getPointsBBox(cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
             } else if (region_type === 'province') {
                 const cities = getCitiesForCountry(countryIso!);
-                const provinceCities = cities.filter(c => c.state_code === stateIso);
+                const provinceCities = cities.filter(c => c.state_code === stateIso || c.state_name === stateIso);
                 dynamicBbox = getPointsBBox(provinceCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
             } else if (region_type === 'city') {
                 const cities = countryIso ? getCitiesForCountry(countryIso) : [];
@@ -551,19 +453,14 @@ export async function POST(req: Request) {
         }
 
         const gameId = uuidv4();
-        await db.query(`
-      INSERT INTO games (id, user_id, mode, region_type, region_value, locations_json, total_rounds, current_round, status, time_left, hints_enabled, decay_km)
-      VALUES (?, ?, 'solo', ?, ?, ?, ?, 0, 'active', 120, ?, ?)
-    `, [gameId, decoded.id, region_type || 'global', region_value || 'global', JSON.stringify(selected), roundsToGenerate, hints_enabled ? 1 : 0, finalDecayKm]);
+        await db.query(
+            `INSERT INTO games (id, user_id, region_type, region_value, total_rounds, locations_json, hints_enabled, decay_km) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [gameId, decoded.id, region_type || 'global', region_value || 'global', roundsToGenerate, JSON.stringify(selected), hints_enabled ? 1 : 0, finalDecayKm]
+        );
 
-        return NextResponse.json({
-            gameId,
-            total_rounds: roundsToGenerate,
-            current_round: 1,
-            location: { lat: selected[0].lat, lng: selected[0].lng }
-        });
+        return NextResponse.json({ id: gameId });
     } catch (err) {
-        console.error('New game error:', err);
-        return NextResponse.json({ error: 'Gagal memulai game baru' }, { status: 500 });
+        console.error("Game Creation Error:", err);
+        return NextResponse.json({ error: 'Failed to create game' }, { status: 500 });
     }
 }
