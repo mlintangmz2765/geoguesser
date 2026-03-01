@@ -25,12 +25,5 @@ export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: 
         baseFeedback = { message: "Coba Lagi.", color: "text-red-400" };
     }
 
-    if (isHintUsed) {
-        return {
-            ...baseFeedback,
-            message: `${baseFeedback.message} (Pemandu -30%)`
-        };
-    }
-
     return baseFeedback;
 }

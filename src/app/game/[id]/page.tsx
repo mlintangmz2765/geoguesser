@@ -702,7 +702,7 @@ export default function GamePage() {
                                         </div>
                                         <div>
                                             <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Hasil Ronde {result.round}</h3>
-                                            <p className={`text-3xl font-black italic tracking-tighter ${getFeedbackMessage(result.score, 5000, hintUsedInRound).color}`}>
+                                            <p className="text-3xl font-black italic tracking-tighter text-white uppercase">
                                                 {getFeedbackMessage(result.score, 5000, hintUsedInRound).message}
                                             </p>
                                         </div>

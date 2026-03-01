@@ -876,7 +876,7 @@ export default function MultiplayerRoom() {
                                             <div>
                                                 <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
                                                 <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
-                                                <p className={`mt-2 text-xl font-black italic tracking-tighter ${getFeedbackMessage(result[myRole].score, 5000, hintUsedInRound).color}`}>
+                                                <p className="mt-2 text-xl font-black italic tracking-tighter text-white uppercase">
                                                     {getFeedbackMessage(result[myRole].score, 5000, hintUsedInRound).message}
                                                 </p>
                                             </div>
