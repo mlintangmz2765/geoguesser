@@ -92,7 +92,7 @@ export default function GamePage() {
     const markerRef = useRef<any>(null);
 
     useEffect(() => {
-        loadGame();
+        if (id) loadGame();
 
         const handleSettings = (e: any) => {
             if (e.detail.hintsEnabled !== undefined) {
@@ -163,6 +163,7 @@ export default function GamePage() {
     }, [id, timerActive, timeLeft]);
 
     const confirmWithPos = async (pos: { lat: number, lng: number }) => {
+        if (!id) return;
         setSubmitting(true);
         try {
             const token = localStorage.getItem("token");
@@ -200,7 +201,7 @@ export default function GamePage() {
     };
 
     const fetchHint = async () => {
-        if (!roundInfo?.location || loadingHint) return;
+        if (!id || !roundInfo?.location || loadingHint) return;
         setLoadingHint(true);
         setHintUsedInRound(true);
         try {
@@ -240,6 +241,7 @@ export default function GamePage() {
     };
 
     const loadGame = async () => {
+        if (!id) return;
         try {
             const token = localStorage.getItem("token");
             const res = await fetch(`/api/game/${id}`, {
