@@ -1,14 +1,13 @@
 export function calculateScore(distanceKm: number, decayKm: number, perfectThresholdKm: number, hintUsed: boolean = false): number {
     const MAX_SCORE = 5000;
 
-    
+
     if (distanceKm <= perfectThresholdKm) {
         return hintUsed ? Math.round(MAX_SCORE * 0.7) : MAX_SCORE;
     }
 
-    
-    
-    let score = Math.max(0, Math.round(MAX_SCORE * Math.exp(-distanceKm / decayKm)));
+
+    let score = Math.max(0, Math.round(MAX_SCORE * Math.exp(-10 * (distanceKm / decayKm))));
 
     if (hintUsed) {
         score = Math.round(score * 0.7);
