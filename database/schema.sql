@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS `rounds` (
   `guess_lng` double DEFAULT NULL,
   `actual_lat` double NOT NULL,
   `actual_lng` double NOT NULL,
+  `actual_pano_id` varchar(100) DEFAULT NULL,
   `distance_km` double DEFAULT NULL,
   `score` int DEFAULT '0',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
