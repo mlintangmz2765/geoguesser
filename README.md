@@ -15,20 +15,20 @@
 
 ## ✨ Fitur Utama
 
-- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara tatap muka (*real-time*) beserta pemain lain di dalam satu ruang (*room*).
+- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi secara mandiri untuk memecahkan rekor Anda sendiri, atau bersaing secara *real-time* dengan pemain lain di dalam satu ruang (*room*).
 - **Generator Koordinat Dinamis**: Mulai permainan dari tingkat kesulitan yang dapat disesuaikan—mulai dari acak secara global, per benua, negara spesifik, hingga ke tingkat presisi wilayah kota.
-- **Sistem Penilaian Haversine**: Perhitungan skor yang sangat presisi memanfaatkan kurva penyusutan (*exponential decay*) berdasarkan Formula Haversine. Semakin akurat jarak tebakan dari letak posisi aslinya, semakin tinggi poin yang dapat diraih.
-- **Pemandu Kecerdasan Buatan (Opsional)**: Aplikasi ini mendukung pelibatan kecerdasan buatan (*AI*) untuk menyajikan deskripsi atau petunjuk pencerahan dari sebuah lokasi. Sistem dinamis ini mendukung integrasi fleksibel dengan penyedia model AI pihak ketiga seperti Google (Gemini) maupun OpenAI.
-- **Papan Peringkat Global (Leaderboard)**: Mengusung semangat kompetitif melalui pencatatan log permainan secara terpusat untuk menentukan jajaran petebak letak geografis paling mahir.
-- **Validasi Teritorial & Eksterior**: Menggunakan pemeriksaan *Geocoder Border Validation* serta penyaringan metadatanya agar rute penjelajahan di *Street View* selalu berada dalam rute eksterior fungsional; mendelegitimasi peluang tertangkapnya panorama *indoor* yang redup ataupun malfungsi perhitungan jarak kompilasi batas geografi luar negeri.
+- **Scoring System berbasis Haversine**: Perhitungan skor yang presisi menggunakan kurva penyusutan (*exponential decay*) berdasarkan Formula Haversine. Semakin akurat jarak tebakan dari posisi asli, semakin tinggi poin yang dapat diraih.
+- **AI-Powered Guide (Opsional)**: Mendukung integrasi kecerdasan buatan (*AI*) untuk menyajikan deskripsi atau petunjuk lokasi apabila pemain mengalami kesulitan. Sistem ini fleksibel dan dapat dihubungkan dengan berbagai AI Provider seperti Google (Gemini) maupun OpenAI.
+- **Global Leaderboard**: Sistem kompetisi dengan pencatatan log permainan secara terpusat untuk menentukan jajaran pemain terbaik secara global.
+- **Validasi Teritorial & Street View Filter**: Menggunakan pemeriksaan *Geocoder Border Validation* serta penyaringan metadata untuk memastikan rute penjelajahan di *Street View* selalu berada dalam rute eksterior yang valid; mencegah munculnya panorama *indoor* yang gelap atau malfungsi perbatasan negara.
 
-## 🛠️ Tumpukan Teknologi (Tech Stack)
+## 🛠️ Tech Stack
 
 - **Frontend**: Next.js 15 (App Router), React, Tailwind CSS, Framer Motion
-- **Backend & Subsistem Websocket**: Node.js, Socket.IO (Arsitektur pesan peristiwa *real-time*)
-- **Database**: MySQL (Skema relasional yang dilengkapi optimasi pertukaran dan pemeliharaan koneksi *pool*)
-- **Autentikasi**: JWT (JSON Web Tokens) dengan mekanisme sandi searah (*bcrypt*)
-- **Layanan Pihak Ketiga**: Google Maps JavaScript API SDK (Termasuk rendering 360-derajat *Street View* & kalkulasi topografi lintasan peta)
+- **Backend & Websocket Subsystem**: Node.js, Socket.IO (Arsitektur pesan peristiwa *real-time*)
+- **Database**: MySQL (Skema relasional dengan optimasi *Connection Pooling*)
+- **Autentikasi**: JWT (JSON Web Tokens) dengan mekanisme *One-way hashing* (*bcrypt*)
+- **Layanan Pihak Ketiga**: Google Maps JavaScript API SDK (Termasuk rendering 360° *Street View* & kalkulasi rute peta)
 
 ## 📸 Antarmuka
 
@@ -36,96 +36,96 @@
 | :---: | :---: |
 | ![Login Page](public/screenshots/screenshot1.png) | ![Dashboard](public/screenshots/screenshot2.png) |
 
-## 🚀 Panduan Kustomisasi Internal (Development)
+## 🚀 Local Development Setup
 
-Apabila Anda bermaksud membedah ataupun melakukan tinjauan internal basis kode pada lingkungan *sandbox* atau komputasi personal Anda:
+Panduan bagi pengembang yang berminat untuk meninjau atau menjalankan kode sumber aplikasi ini pada lingkungan lokal:
 
-### Spesifikasi Awal Lingkungan Mandiri
-1. [Node.js](https://nodejs.org/) (Versi 18.x atau yang lebih mutakhir).
-2. [MySQL](https://www.mysql.com/) RDBMS fungsional.
+### Prerequisites
+1. [Node.js](https://nodejs.org/) (Versi 18.x atau yang lebih baru).
+2. [MySQL](https://www.mysql.com/) database server yang aktif.
 
-### Persiapan Direktori & Inisialisasi
+### Deployment & Initialization
 
-1. **Pengambilan Repositori Utama:**
-   Salin direktori kode sumber dari ekosistem Git menuju mesin Anda:
+1. **Download & Setup Repository:**
+   Unduh kode sumber dari repositori ini ke mesin Anda:
    ```bash
    git clone https://github.com/mlintangmz2765/geoguesser.git
    cd geoguesser
    ```
 
-2. **Inisialisasi Basis Data:**
-   Persiapkan *database* khusus pada MySQL Anda. Kemudian, impor struktur skema dasar menggunakan berkas ekstensi ekspor yang telah terlampir:
+2. **Database Setup:**
+   Siapkan database khusus pada MySQL Anda. Kemudian, impor skema dasar menggunakan berkas SQL yang telah disediakan:
    ```bash
    mysql -u nama_pengguna_anda -p nama_database_baru < database/schema.sql
    ```
 
-3. **Konfigurasi Lingkungan Variabel (.env):**
-   Gandakan struktur referensi berkas `.env` ke direktori asalnya:
+3. **Environment Configuration (.env):**
+   Salin berkas contoh konfigurasi `.env.example` menjadi `.env` pada direktori utama:
    ```bash
    cp .env.example .env
    ```
-   Lengkapi seluruh parameternya yang relevan secara internal, terutama pada bagian konjungsi pihak ketiga:
+   Lengkapi seluruh parameter kredensial dan API Key yang diperlukan:
    ```env
-   # Kredensial Database
+   # Database Creds
    DB_HOST=127.0.0.1
    DB_USER=root
    DB_PASSWORD=kata_sandi_anda
    DB_NAME=nama_database_anda
 
-   # Kunci Rahasia Lingkungan Server
+   # App Secret
    JWT_SECRET=susun_frasa_rahasia_anda
 
-   # Integrasi Kunci Google Maps API (Wajib)
+   # Google Maps API Key (Required)
    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=kunci_api_maps_anda
 
-   # Opsi Otomatisasi AI
+   # Optional AI Integration
    AI_PROVIDER=google 
    AI_MODEL=gemini-flash-latest
    AI_API_KEY=kunci_api_ai_anda
    ```
 
-4. **Instalasi Paket Ketergantungan (Dependencies):**
+4. **Install Dependencies:**
    ```bash
    npm install
    ```
 
-5. **Peluncuran Aplikasi:**
-   Ketikkan perintah ini guna mengeksekusi kerangka perenderan visual berikut jembatan penukar data berkesinambungan seketika.
+5. **Start Development Server:**
+   Jalankan perintah berikut untuk mengeksekusi *web renderer* dan *socket server* secara bersamaan:
    ```bash
    npm run dev:full
    ```
-   Aplikasi dapat dievaluasi via *browser* komputasi lokal tanpa perlu mengasosiasikannya dengan peladen eksternal.
+   Aplikasi dapat diakses melalui *browser* pada alamat `http://localhost:3000`.
 
-## 📦 Panduan Peluncuran Mode Produksi (Deployment)
+## 📦 Production Deployment
 
-Aplikasi Web ini telah dimodularisasi penuh agar selaras dengan lingkungan penempatan infrastruktur awan berskala publik. Sebagai prasyarat standar kelayakan eksternal, sangat disarankan adanya penerapan mekanisme pendelegasian lalu lintas dari *port* internal menuju antarmuka standar (*reverse proxy* berbasis Nginx) lengkap beserta perlindungan kanal TLS terenkripsi (SSL/HTTPS). 
+Aplikasi ini telah dimodularisasi agar siap untuk dideploy pada *Production Environment* (seperti Cloud Server atau VPS). Sangat disarankan untuk menggunakan *reverse proxy* (contoh: Nginx) lengkap dengan sertifikat SSL/HTTPS untuk mengarahkan trafik ke *internal port* aplikasi (default: 3000).
 
-**Pilihan Pertama: Pemanfaatan Manajer Proses Node (PM2)**
-Pola tradisional nan andal guna menopang siklus rute eksekusi Node.js agar bersiaga secara proaktif di instalasi *server*:
-1. Konstruksikan finalisasi *bundle* siap edar:
+**Metode 1: Menggunakan Node Process Manager (PM2)**
+Opsi stabil untuk menjaga siklus hidup aplikasi Node.js di server:
+1. Jalankan proses *Production Build*:
    ```bash
    npm run build
    ```
-2. Eksitusikan *script runtime* stabil pada latar belakang:
+2. Jalankan aplikasi menggunakan PM2:
    ```bash
    pm2 start ecosystem.config.js
    ```
 
-**Pilihan Kedua: Pemanfaatan Lingkungan Container/Isolasi (Docker Compose) — Direkomendasikan**
-Menghadirkan stabilitas konfigurasi kokoh yang mengeliminasi kejanggalan tabrakan dari dependensi lintas ekosistem pada instalasi peranti lunak berbarengan:
-1. Pastikan kecocokan paramater absolut di dalam `.env` infrastruktur tersebut.
-2. Inisiasi dan susun kompilasi instansi kontainer pada mode tenang:
+**Metode 2: Menggunakan Docker Compose (Recommended)**
+Menghadirkan isolasi lingkungan yang konsisten untuk menghindari konflik antar dependensi:
+1. Pastikan file `.env` sudah dikonfigurasi untuk lingkungan produksi.
+2. Build dan jalankan kontainer dalam *detached mode*:
    ```bash
    docker-compose up -d --build
    ```
 
-## 🔐 Pemastian Standardisasi Keamanan
+## 🔐 Security & Data Protection
 
-Kerangka logika dan reka bentuk interkoneksi piranti lunak ini dilindungi dari peluang eksploitasi konvensional:
-- Segala rupa bentuk translasi masukan sandi klien disalurkan lewati metode pengacakan tertutup (*one-way salted hash*) memanfaatkan librari algoritma `bcrypt` sebelum disematkan permanen di pita penyimpanan data.
-- Autorisasi perpindahan antarmuka dilindungi secara tak nampak (stateless) memakai perizinan berkala instrumen JSON Web Token (JWT) yang mendegradasi secara efisien bahaya interupsi memori variabel sesi kuki klasik.
-- Kemungkinan pengerusakan dan bocor kueri letak database (*SQL Injection Attack*) terkunci di seluruh interaksi mutlak akibat keabsahan implementasi penyelarasan injeksi berlapis konektor *parameterized execution*.
-- Modulasi perhitungan kalkulasi validasi tebeakan jarak maupun inisiator seleksi radius koordinat tersimpan 100% mutlak dan terisolir pada bilik peladen awan (*Server-Side Engine*), secara efektif memustahilkan tindak penyetelan manipulasi curang dari para peretas maupun celah inspeksi antarmuka memori eksterior klien.
+Implementasi keamanan pada aplikasi ini mencakup perlindungan terhadap ancaman umum:
+- **Client Password Hashing**: Seluruh kata sandi diproses menggunakan metode *one-way salted hash* lewat library `bcrypt`.
+- **Stateless Authentication**: Menggunakan JSON Web Tokens (JWT) dengan masa berlaku (TTL) tertentu untuk menghindari kerentanan pada manajemen sesi tradisional.
+- **SQL Injection Prevention**: Seluruh interaksi database menggunakan *parameterized queries* untuk mencegah manipulasi data yang tidak sah.
+- **Server-Side Validation**: Logika perhitungan skor, penentuan koordinat, dan validasi tebakan diproses sepenuhnya di sisi peladen (Server-Side Engine) untuk mencegah manipulasi data dari sisi klien.
 
 <br>
 
