@@ -35,7 +35,7 @@ export default function NewGame() {
 
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
-            window.location.href = `/game/${data.gameId}`;
+            window.location.href = `/game/${data.id}`;
         } catch (err: any) {
             showToast(err.message, "error");
         } finally {
