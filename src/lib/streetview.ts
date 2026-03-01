@@ -15,6 +15,11 @@ export async function checkStreetView(lat: number, lng: number, radius = 1000, s
         const data = await res.json();
 
         if (data.status === "OK") {
+            const isGoogleImage = data.copyright && data.copyright.includes('Google');
+            if (!isGoogleImage && source === 'outdoor') {
+                return await checkStreetView(lat, lng, radius, 'default');
+            }
+
             return {
                 ok: true,
                 lat: data.location.lat,

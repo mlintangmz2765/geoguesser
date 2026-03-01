@@ -167,7 +167,8 @@ export async function POST(req: Request) {
 
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) continue;
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 1500);
-                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius);
+                const source = isSparse ? 'default' : 'outdoor';
+                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius, source);
                 if (check.ok) {
                     const finalLat = check.lat || currentLoc.lat;
                     const finalLng = check.lng || currentLoc.lng;
@@ -222,7 +223,8 @@ export async function POST(req: Request) {
             for (let aiAttempt = 0; aiAttempt < 3; aiAttempt++) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
-                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000);
+                    const aiSource = isSparse ? 'default' : 'outdoor';
+                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000, aiSource);
                     if (check.ok) {
                         const finalLat = check.lat || aiCoord.lat;
                         const finalLng = check.lng || aiCoord.lng;
@@ -286,7 +288,8 @@ export async function POST(req: Request) {
                     pt = generateRandomNear(center, radius);
                 }
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 2000);
-                const check = await checkStreetView(pt.lat, pt.lng, searchRadius);
+                const source = isSparse ? 'default' : 'outdoor';
+                const check = await checkStreetView(pt.lat, pt.lng, searchRadius, source);
                 if (check.ok) {
                     const finalLat = check.lat || pt.lat;
                     const finalLng = check.lng || pt.lng;
@@ -346,7 +349,7 @@ export async function POST(req: Request) {
                         lng: parseFloat(c.longitude)
                     };
                 }
-                const check = await checkStreetView(rawLoc.lat, rawLoc.lng);
+                const check = await checkStreetView(rawLoc.lat, rawLoc.lng, 10000, 'outdoor');
                 if (check.ok) {
                     const finalLat = check.lat || rawLoc.lat;
                     const finalLng = check.lng || rawLoc.lng;
@@ -395,7 +398,7 @@ export async function POST(req: Request) {
                             lng: parseFloat(c.longitude)
                         };
                     }
-                    const ok = await validateAndAdd(rawLoc, 500, globalFallback);
+                    const ok = await validateAndAdd(rawLoc, 10000, globalFallback);
                     if (!ok) return NextResponse.json({ error: 'Gagal menemukan lokasi Street View global' }, { status: 404 });
                 }
             }
