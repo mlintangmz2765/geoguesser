@@ -152,7 +152,7 @@ export default function MultiplayerRoom() {
     }, [guessMap, room]);
 
     useEffect(() => {
-        init();
+        if (id && id !== "undefined") init();
 
         const handleSettings = (e: any) => {
             if (e.detail.hintsEnabled !== undefined) {
@@ -174,6 +174,7 @@ export default function MultiplayerRoom() {
     }, [streetViewReady, hintsEnabled, gameStarted, roundInfo?.number, roundInfo?.location, result, summary]);
 
     const init = async () => {
+        if (!id || id === "undefined") return;
         try {
             const token = localStorage.getItem("token");
             if (!token) throw new Error("Authentication required");
@@ -453,6 +454,7 @@ export default function MultiplayerRoom() {
     };
 
     const executeNextRound = () => {
+        if (!id || id === "undefined") return;
         if (!result || !result.next_location) return;
 
         const nextLoc = {
@@ -511,7 +513,7 @@ export default function MultiplayerRoom() {
     };
 
     const fetchHint = async () => {
-        if (!roundInfo?.location || loadingHint) return;
+        if (!myGameId || myGameId === "undefined" || !roundInfo?.location || loadingHint) return;
         setLoadingHint(true);
         try {
             const token = localStorage.getItem("token");
