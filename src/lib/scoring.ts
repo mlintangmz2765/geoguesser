@@ -12,23 +12,23 @@ export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: 
 
     let baseFeedback;
     if (percentage >= 99.9) {
-        baseFeedback = { message: "Sangat Tepat!", color: "text-green-400" };
+        baseFeedback = { message: "Sempurna!", color: "text-green-400" };
     } else if (percentage >= 95) {
-        baseFeedback = { message: "Hampir Tepat!", color: "text-green-400" };
+        baseFeedback = { message: "Hebat!", color: "text-green-400" };
     } else if (percentage >= 80) {
-        baseFeedback = { message: "Sangat Dekat!", color: "text-blue-400" };
+        baseFeedback = { message: "Bagus!", color: "text-blue-400" };
     } else if (percentage >= 50) {
         baseFeedback = { message: "Lumayan.", color: "text-yellow-400" };
     } else if (percentage >= 20) {
         baseFeedback = { message: "Kurang Tepat.", color: "text-orange-400" };
     } else {
-        baseFeedback = { message: "Jauh Sekali.", color: "text-red-400" };
+        baseFeedback = { message: "Coba Lagi.", color: "text-red-400" };
     }
 
     if (isHintUsed) {
         return {
             ...baseFeedback,
-            message: `${baseFeedback.message} (AI -30%)`
+            message: `${baseFeedback.message} (Pemandu -30%)`
         };
     }
 
