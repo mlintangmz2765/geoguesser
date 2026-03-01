@@ -16,8 +16,8 @@ export async function checkStreetView(lat: number, lng: number, radius = 1000, s
 
         if (data.status === "OK") {
             const isGoogleImage = data.copyright && data.copyright.includes('Google');
-            if (!isGoogleImage && source === 'outdoor') {
-                return await checkStreetView(lat, lng, radius, 'default');
+            if (!isGoogleImage) {
+                return { ok: false };
             }
 
             return {
@@ -66,7 +66,9 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
 
     getCountry(pos).then(originalCountry => {
         service.getPanorama({ location: pos, radius: 1000, source: 'outdoor' }, (data: any, status: string) => {
-            if (status === 'OK' && data.location && data.location.latLng) {
+            const isGoogle = data && data.copyright && data.copyright.includes('Google');
+
+            if (status === 'OK' && isGoogle && data.location && data.location.latLng) {
                 const finalPos = {
                     lat: data.location.latLng.lat(),
                     lng: data.location.latLng.lng()
@@ -81,7 +83,8 @@ export function findStreetView(panorama: any, pos: { lat: number; lng: number },
 
                 const tryDefault = () => {
                     service.getPanorama({ location: currentPos, radius: checkRadius, source: 'default', preference: google.maps.StreetViewPreference.BEST }, async (fallbackData: any, fallbackStatus: string) => {
-                        const isOk = fallbackStatus === 'OK' && fallbackData.location && fallbackData.location.latLng;
+                        const fallbackIsGoogle = fallbackData && fallbackData.copyright && fallbackData.copyright.includes('Google');
+                        const isOk = fallbackStatus === 'OK' && fallbackIsGoogle && fallbackData.location && fallbackData.location.latLng;
                         const isValidMovable = isOk && fallbackData.links && fallbackData.links.length > 0;
 
                         if (isOk && !firstStaticPos) {
