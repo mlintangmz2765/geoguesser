@@ -295,6 +295,7 @@ export default function GamePage() {
 
         } catch (err: any) {
             console.error("Load game error:", err);
+            showToast(err.message || "Gagal memuat data game.", "error");
         } finally {
             setLoading(false);
         }
