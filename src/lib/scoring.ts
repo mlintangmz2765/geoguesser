@@ -11,11 +11,11 @@ export function getFeedbackMessage(score: number, maxScore: number, isHintUsed: 
     const percentage = (score / maxScore) * 100;
 
     let baseFeedback;
-    if (percentage >= 99.9) {
+    if (percentage >= 99) {
         baseFeedback = { message: "Sempurna!", color: "text-green-400" };
-    } else if (percentage >= 95) {
+    } else if (percentage >= 90) {
         baseFeedback = { message: "Hebat!", color: "text-green-400" };
-    } else if (percentage >= 80) {
+    } else if (percentage >= 70) {
         baseFeedback = { message: "Bagus!", color: "text-blue-400" };
     } else if (percentage >= 50) {
         baseFeedback = { message: "Lumayan.", color: "text-yellow-400" };
