@@ -37,10 +37,11 @@ export async function POST(
             distance = haversineDistance(guess_lat, guess_lng, actual.lat, actual.lng);
 
             const decayKm = game.decay_km ? parseFloat(game.decay_km) : 14916;
-            let perfectThresholdKm = 0.15; 
-            if (decayKm <= 500) perfectThresholdKm = 0.03;      
-            else if (decayKm <= 2000) perfectThresholdKm = 0.1; 
-            else if (decayKm <= 5000) perfectThresholdKm = 0.2; 
+            let perfectThresholdKm = 0.025;
+            if (decayKm >= 14000) perfectThresholdKm = 0.15;
+            else if (decayKm >= 5000) perfectThresholdKm = 0.1;
+            else if (decayKm >= 2000) perfectThresholdKm = 0.05;
+            else if (decayKm >= 500) perfectThresholdKm = 0.03;
 
             score = calculateScore(distance, decayKm, perfectThresholdKm, hint_used);
         }
