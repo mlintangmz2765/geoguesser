@@ -641,6 +641,16 @@ export default function MultiplayerRoom() {
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
+
+                                {isHost && players.length < 2 && (
+                                    <button
+                                        onClick={() => socket?.emit("add-ai-player")}
+                                        className="mt-4 px-6 py-3 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500 hover:text-white transition-all text-sm font-bold uppercase tracking-widest mx-auto flex items-center gap-2"
+                                    >
+                                        <Sparkles className="w-4 h-4" />
+                                        Tambah AI
+                                    </button>
+                                )}
                             </div>
 
                             { }

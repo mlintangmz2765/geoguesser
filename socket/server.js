@@ -54,7 +54,7 @@ function calculateScore(distanceKm, regionType = 'global', hintUsed = false) {
     let score = Math.max(0, Math.round(params.maxScore * Math.exp(-distanceKm / params.decayKm)));
 
     if (hintUsed) {
-        score = Math.round(score * 0.7); 
+        score = Math.round(score * 0.7);
     }
 
     return score;
@@ -191,6 +191,51 @@ io.on("connection", (socket) => {
         }
     });
 
+    socket.on("add-ai-player", async () => {
+        try {
+            const roomId = socket.roomId;
+            if (!roomId || !roomStates[roomId]) return;
+
+            const state = roomStates[roomId];
+            const room = (await pool.query("SELECT * FROM multiplayer_rooms WHERE id = ?", [roomId]))[0][0];
+
+            if (room.host_id !== socket.user.id || state.players.guest) return; // Only host can add, and only if guest slot is empty
+
+            // Add AI to DB
+            await pool.query('UPDATE multiplayer_rooms SET guest_id = -1, guest_username = ? WHERE id = ?', ["AI", roomId]);
+
+            // Add AI to state
+            state.players.guest = {
+                id: -1,
+                username: "AI",
+                socketId: "ai-bot",
+                ready: true,
+                guesses: [],
+                isAi: true
+            };
+
+            io.to(roomId.toString()).emit("player-joined", {
+                username: "AI",
+                role: "guest",
+                players: Object.keys(state.players).map(r => ({
+                    role: r,
+                    username: state.players[r].username,
+                    ready: state.players[r].ready
+                }))
+            });
+
+            if (state.players.host && state.players.guest) {
+                io.to(roomId.toString()).emit("room-ready", { message: "Semua pemain sudah bergabung!" });
+            }
+
+            console.log(`AI added to room ${roomId}`);
+
+        } catch (err) {
+            console.error("Add AI error:", err);
+            socket.emit("error", { message: "Gagal menambahkan AI." });
+        }
+    });
+
     socket.on("player-ready", async () => {
         try {
             const roomId = socket.roomId;
@@ -229,6 +274,10 @@ io.on("connection", (socket) => {
                     location: { lat: firstLoc.lat, lng: firstLoc.lng },
                     timeLeft: 120
                 });
+
+                if (state.players.guest && state.players.guest.isAi) {
+                    triggerAiGuess(roomId, 0);
+                }
             }
         } catch (err) {
             console.error("Player ready error:", err);
@@ -244,56 +293,115 @@ io.on("connection", (socket) => {
             const role = Object.keys(state.players).find(r => state.players[r]?.id === socket.user.id);
             if (!role) return;
 
-            if (!state.players[role].gameId) {
-                const [gs] = await pool.query(
-                    "SELECT id FROM games WHERE room_id = ? AND user_id = ? AND status = 'active'",
-                    [roomId, socket.user.id]
-                );
-                if (gs[0]) {
-                    state.players[role].gameId = gs[0].id;
-                    console.log(`Recovered gameId ${gs[0].id} for ${role} in room ${roomId}`);
-                } else {
-                    console.error(`Cannot find active game for ${role} in room ${roomId}`);
-                    socket.emit("error", { message: "Game belum dimulai. Silakan kembali ke lobby." });
-                    return;
-                }
-            }
-
-            const actual = state.locations[state.currentRound];
-            let distance = 0;
-            let score = 0;
-
-            const isInvalidGuess = data.lat === null || data.lng === null || isNaN(parseFloat(data.lat)) || isNaN(parseFloat(data.lng));
-
-            if (!isInvalidGuess) {
-                distance = haversineDistance(parseFloat(data.lat), parseFloat(data.lng), actual.lat, actual.lng);
-                score = calculateScore(distance, state.regionType, data.hintUsed);
-            } else {
-                distance = 0;
-                score = 0;
-            }
-
-            await pool.query(`
-        INSERT INTO rounds (game_id, round_number, location_name, guess_lat, guess_lng, actual_lat, actual_lng, distance_km, score)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `, [state.players[role].gameId, state.currentRound + 1, actual.name, data.lat, data.lng, actual.lat, actual.lng, Math.round(distance * 100) / 100, score]);
-
-            state.players[role].guesses[state.currentRound] = {
-                lat: data.lat, lng: data.lng, distance, score
-            };
-
-            const guessCount = Object.values(state.players).filter(p => p.guesses[state.currentRound]).length;
-            io.to(roomId.toString()).emit("opponent-guessed", { role, username: socket.user.username, guessCount });
-
-            const otherRole = role === "host" ? "guest" : "host";
-            if (state.players[otherRole]?.guesses[state.currentRound]) {
-                await finishRound(roomId);
-            }
+            await processGuess(roomId, role, data);
         } catch (err) {
             console.error("Submit guess error:", err);
             socket.emit("error", { message: "Gagal menyimpan tebakan. Coba lagi." });
         }
     });
+
+    async function processGuess(roomId, role, data) {
+        const state = roomStates[roomId];
+        if (!state || !state.players[role]) return;
+
+        if (!state.players[role].gameId) {
+            const [gs] = await pool.query(
+                "SELECT id FROM games WHERE room_id = ? AND user_id = ? AND status = 'active'",
+                [roomId, state.players[role].id]
+            );
+            if (gs[0]) {
+                state.players[role].gameId = gs[0].id;
+                console.log(`Recovered gameId ${gs[0].id} for ${role} in room ${roomId}`);
+            } else {
+                console.error(`Cannot find active game for ${role} in room ${roomId}`);
+                if (role !== "guest" || !state.players[role].isAi) {
+                    io.to(state.players[role].socketId).emit("error", { message: "Game belum dimulai. Silakan kembali ke lobby." });
+                }
+                return;
+            }
+        }
+
+        const actual = state.locations[state.currentRound];
+        let distance = 0;
+        let score = 0;
+
+        const isInvalidGuess = data.lat === null || data.lng === null || isNaN(parseFloat(data.lat)) || isNaN(parseFloat(data.lng));
+
+        if (!isInvalidGuess) {
+            distance = haversineDistance(parseFloat(data.lat), parseFloat(data.lng), actual.lat, actual.lng);
+            score = calculateScore(distance, state.regionType, data.hintUsed);
+        } else {
+            distance = 0;
+            score = 0;
+        }
+
+        await pool.query(`
+    INSERT INTO rounds (game_id, round_number, location_name, guess_lat, guess_lng, actual_lat, actual_lng, distance_km, score)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [state.players[role].gameId, state.currentRound + 1, actual.name, data.lat, data.lng, actual.lat, actual.lng, Math.round(distance * 100) / 100, score]);
+
+        state.players[role].guesses[state.currentRound] = {
+            lat: data.lat, lng: data.lng, distance, score
+        };
+
+        const guessCount = Object.values(state.players).filter(p => p.guesses[state.currentRound]).length;
+        const username = state.players[role].username;
+        io.to(roomId.toString()).emit("opponent-guessed", { role, username, guessCount });
+
+        const otherRole = role === "host" ? "guest" : "host";
+        if (state.players[otherRole]?.guesses[state.currentRound]) {
+            await finishRound(roomId);
+        }
+    }
+
+    async function triggerAiGuess(roomId, roundIndex) {
+        const state = roomStates[roomId];
+        if (!state || !state.players.guest || !state.players.guest.isAi) return;
+
+        const delayMs = Math.floor(Math.random() * (25000 - 10000 + 1) + 10000); // 10-25 seconds
+        console.log(`AI Bot will guess in ${delayMs / 1000} seconds for room ${roomId} round ${roundIndex + 1}`);
+
+        setTimeout(async () => {
+            const currentState = roomStates[roomId];
+            // Abort if room closed or round advanced already
+            if (!currentState || currentState.currentRound !== roundIndex || currentState.players.guest.guesses[roundIndex]) {
+                console.log(`AI Guess for room ${roomId} aborted (round changed or already guessed)`);
+                return;
+            }
+
+            const targetLocation = currentState.locations[roundIndex];
+            console.log(`AI Bot querying vision API for coordinates...`);
+
+            try {
+                // Determine port dynamically or assume 3000 if not set
+                const frontendPort = process.env.PORT || 3000;
+                const nextUrl = `http://localhost:${frontendPort}/api/ai/guess`;
+
+                const res = await fetch(nextUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lat: targetLocation.lat, lng: targetLocation.lng })
+                });
+
+                let guessData = { lat: 0, lng: 0 };
+                if (res.ok) {
+                    guessData = await res.json();
+                } else {
+                    console.error("AI Vision API failed, using fallback guess.");
+                    guessData = {
+                        lat: targetLocation.lat + (+ (Math.random() - 0.5) * 10),
+                        lng: targetLocation.lng + (+ (Math.random() - 0.5) * 10)
+                    };
+                }
+
+                console.log(`AI Bot executing guess: lat ${guessData.lat}, lng ${guessData.lng}`);
+                await processGuess(roomId, "guest", { lat: guessData.lat, lng: guessData.lng, hintUsed: false });
+
+            } catch (err) {
+                console.error("Failed to execute AI guess timeout:", err);
+            }
+        }, delayMs);
+    }
 
     socket.on("toggle-hints", async (data) => {
         try {
@@ -459,6 +567,10 @@ io.on("connection", (socket) => {
             await pool.query("UPDATE games SET current_round = ?, total_score = ? WHERE id = ?", [state.currentRound, state.players.host.guesses.reduce((s, g) => s + g.score, 0), state.players.host.gameId]);
             await pool.query("UPDATE games SET current_round = ?, total_score = ? WHERE id = ?", [state.currentRound, state.players.guest.guesses.reduce((s, g) => s + g.score, 0), state.players.guest.gameId]);
             io.to(roomId.toString()).emit("round-result", roundResult);
+
+            if (state.players.guest && state.players.guest.isAi) {
+                triggerAiGuess(roomId, state.currentRound);
+            }
         }
     }
 
