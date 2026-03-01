@@ -167,7 +167,7 @@ export async function POST(req: Request) {
                 if (isDuplicate(currentLoc.lat, currentLoc.lng)) continue;
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 1500);
                 const source = isSparse ? 'default' : 'outdoor';
-                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius, source, expectedRegion?.countryIso);
+                const check = await checkStreetView(currentLoc.lat, currentLoc.lng, searchRadius, source, expectedRegion?.countryIso, isBroadScope);
                 if (check.ok) {
                     const finalLat = check.lat || currentLoc.lat;
                     const finalLng = check.lng || currentLoc.lng;
@@ -223,7 +223,7 @@ export async function POST(req: Request) {
                 const aiCoord = await generateAICoordinates(aiTargetRegionName, aiTargetRegionType);
                 if (aiCoord) {
                     const aiSource = isSparse ? 'default' : 'outdoor';
-                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000, aiSource, expectedRegion?.countryIso);
+                    const check = await checkStreetView(aiCoord.lat, aiCoord.lng, 50000, aiSource, expectedRegion?.countryIso, isBroadScope);
                     if (check.ok) {
                         const finalLat = check.lat || aiCoord.lat;
                         const finalLng = check.lng || aiCoord.lng;
@@ -289,7 +289,7 @@ export async function POST(req: Request) {
                 }
                 const searchRadius = isSparse ? 50000 : 1000 + (i * 2000);
                 const source = isSparse ? 'default' : 'outdoor';
-                const check = await checkStreetView(pt.lat, pt.lng, searchRadius, source, ciso);
+                const check = await checkStreetView(pt.lat, pt.lng, searchRadius, source, ciso, isBroadScope);
                 if (check.ok) {
                     const finalLat = check.lat || pt.lat;
                     const finalLng = check.lng || pt.lng;

@@ -347,7 +347,8 @@ export default function GamePage() {
         setPanorama(pano);
         setStreetViewReady(false);
         const countryIso = roundInfo?.location?.countryIso;
-        const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
+        const isBroadScope = ["global", "continent", "subcontinent"].includes(game?.region_type);
+        const strict = isBroadScope || (countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true);
 
         findStreetView(pano, pos, window.google, strict, async (finalPos) => {
             if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {

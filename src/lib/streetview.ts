@@ -7,7 +7,8 @@ export async function checkStreetView(
     lng: number,
     radius = 1000,
     source = 'outdoor',
-    countryIso?: string
+    countryIso?: string,
+    enforceStrict?: boolean
 ): Promise<{ ok: boolean; lat?: number; lng?: number }> {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
     if (!apiKey) {
@@ -15,7 +16,7 @@ export async function checkStreetView(
         return { ok: true };
     }
 
-    const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
+    const strict = enforceStrict || (countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true);
 
     try {
         let url = `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}&radius=${radius}`;
@@ -40,7 +41,7 @@ export async function checkStreetView(
         }
 
         if (source === 'outdoor' && data.status === "ZERO_RESULTS") {
-            return await checkStreetView(lat, lng, radius, 'default');
+            return await checkStreetView(lat, lng, radius, 'default', countryIso, enforceStrict);
         }
 
         if (data.status === "OVER_QUERY_LIMIT" || data.status === "REQUEST_DENIED") {

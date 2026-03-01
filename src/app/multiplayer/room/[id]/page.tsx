@@ -373,8 +373,10 @@ export default function MultiplayerRoom() {
             setPanorama(pano);
             setStreetViewReady(false);
             const countryIso = (room as any)?.selected_location?.countryIso || (roundInfo as any)?.location?.countryIso;
-            const strict = countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true;
-            findStreetView(pano, pos, window.google, strict, (finalPos: any) => {
+            const isBroadScope = ["global", "continent", "subcontinent"].includes(room?.region_type);
+            const strict = isBroadScope || (countryIso ? !SPARSE_STREETVIEW_COUNTRIES.has(countryIso.toUpperCase()) : true);
+
+            findStreetView(pano, pos, window.google, strict, async (finalPos: any) => {
                 if (Math.abs(finalPos.lat - pos.lat) > 0.0001 || Math.abs(finalPos.lng - pos.lng) > 0.0001) {
                     socket.emit("player-relocate", { location: finalPos });
                 }
