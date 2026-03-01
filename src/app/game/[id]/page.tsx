@@ -22,7 +22,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/components/Toast";
 import Compass from "@/components/Compass";
 import { getDynamicRegionCenter } from "@/lib/map-utils";
-import { REGION_SCORING, getFeedbackMessage } from "@/lib/scoring";
+import { getFeedbackMessage } from "@/lib/scoring";
 import MusicPlayer from "@/components/MusicPlayer";
 import SettingsModal from "@/components/SettingsModal";
 import { Settings } from "lucide-react";
@@ -687,7 +687,7 @@ export default function GamePage() {
                                         <div>
                                             <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Hasil Ronde {result.round}</h3>
                                             <p className="text-3xl font-black text-white italic tracking-tighter">
-                                                {getFeedbackMessage(result.score, game?.region_type || 'global', hintUsedInRound, result.distance_km)}
+                                                {getFeedbackMessage(result.score, result.distance_km, hintUsedInRound)}
                                             </p>
                                         </div>
                                     </div>

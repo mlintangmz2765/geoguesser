@@ -7,7 +7,7 @@ import { Compass, Home, Search } from "lucide-react";
 export default function NotFound() {
     return (
         <div className="min-h-screen bg-[#020617] flex items-center justify-center p-6 overflow-hidden relative">
-            {/* Background elements */}
+            {}
             <div className="absolute top-1/4 -left-20 w-96 h-96 bg-primary/10 rounded-full blur-[120px] animate-pulse" />
             <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-emerald-500/10 rounded-full blur-[120px] animate-pulse delay-1000" />
 

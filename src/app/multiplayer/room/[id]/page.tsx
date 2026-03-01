@@ -29,7 +29,7 @@ import { useToast } from "@/components/Toast";
 import Compass from "@/components/Compass";
 import { getDynamicRegionCenter } from "@/lib/map-utils";
 import { useConfirm } from "@/components/ConfirmModal";
-import { REGION_SCORING, getFeedbackMessage } from "@/lib/scoring";
+import { getFeedbackMessage } from "@/lib/scoring";
 import MusicPlayer from "@/components/MusicPlayer";
 import SettingsModal from "@/components/SettingsModal";
 
@@ -632,7 +632,7 @@ export default function MultiplayerRoom() {
                                 </AnimatePresence>
                             </div>
 
-                            {/* Hint Toggle for Host */}
+                            {}
                             <div className="flex flex-col items-center gap-4 bg-white/5 border border-white/10 p-6 rounded-[2rem]">
                                 <div className="flex items-center gap-3">
                                     <Sparkles className={`w-5 h-5 ${hintsEnabled ? "text-emerald-400" : "text-slate-500"}`} />
@@ -869,7 +869,7 @@ export default function MultiplayerRoom() {
                                                 <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40 mb-2">Hasil Ronde {result.round}</h2>
                                                 <p className="text-2xl font-black tracking-tight leading-tight text-white">{result.actual.name}, {result.actual.country}</p>
                                                 <p className="mt-2 text-xl font-black text-emerald-400 italic tracking-tighter">
-                                                    {getFeedbackMessage(result[myRole].score, room?.region_type || 'global', hintUsedInRound, result[myRole].distance_km)}
+                                                    {getFeedbackMessage(result[myRole].score, result[myRole].distance_km, hintUsedInRound)}
                                                 </p>
                                             </div>
                                             {hint && (

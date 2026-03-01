@@ -7,7 +7,7 @@ import statesData from '@/data/states.json';
 import { readFileSync, existsSync } from 'fs';
 import path from 'path';
 import { checkStreetView } from '@/lib/streetview';
-import { getLocationDetailsFromCoords } from '@/lib/map-utils';
+import { getLocationDetailsFromCoords, haversineDistance } from '@/lib/map-utils';
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const NO_STREETVIEW_COUNTRIES = new Set(['CN', 'KP', 'BY', 'SD', 'SY', 'AF']);
@@ -513,11 +513,48 @@ export async function POST(req: Request) {
             }
         }
 
+        let finalDecayKm = 14916; // Default to Global Map Size Constant
+        if (region_type === 'continent' || region_type === 'subcontinent') finalDecayKm = 5000;
+        else if (region_type === 'country') finalDecayKm = 2000;
+        else if (region_type === 'province') finalDecayKm = 500;
+        else if (region_type === 'city') finalDecayKm = 50;
+
+        // Dynamically compute absolute diagonal distance if bbox exists
+        if (region_type !== 'global') {
+            // For country/state/continent, calculate actual Map Constant Size
+            let dynamicBbox = null;
+
+            if (region_type === 'continent' || region_type === 'subcontinent') {
+                const filterKey = region_type === 'continent' ? 'region' : 'subregion';
+                const regionCountries = (countriesData as any[]).filter(c => c[filterKey] === region_value);
+                const regionCities = regionCountries.flatMap(c => getCitiesForCountry(c.iso2));
+                dynamicBbox = getPointsBBox(regionCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'country') {
+                const cities = getCitiesForCountry(countryIso!);
+                dynamicBbox = getPointsBBox(cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'province') {
+                const cities = getCitiesForCountry(countryIso!);
+                const provinceCities = cities.filter(c => c.state_code === stateIso);
+                dynamicBbox = getPointsBBox(provinceCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'city') {
+                const cities = countryIso ? getCitiesForCountry(countryIso) : [];
+                const city = cities.find((c: any) => c.name === region_value);
+                if (city) {
+                    dynamicBbox = getPointsBBox([{ lat: parseFloat(city.latitude), lng: parseFloat(city.longitude) }], 0.1);
+                }
+            }
+
+            if (dynamicBbox) {
+                const diag = haversineDistance(dynamicBbox.minLat, dynamicBbox.minLng, dynamicBbox.maxLat, dynamicBbox.maxLng);
+                if (diag > 0) finalDecayKm = diag;
+            }
+        }
+
         const gameId = uuidv4();
         await db.query(`
-      INSERT INTO games (id, user_id, mode, region_type, region_value, locations_json, total_rounds, current_round, status, time_left, hints_enabled)
-      VALUES (?, ?, 'solo', ?, ?, ?, ?, 0, 'active', 120, ?)
-    `, [gameId, decoded.id, region_type || 'global', region_value || 'global', JSON.stringify(selected), roundsToGenerate, hints_enabled ? 1 : 0]);
+      INSERT INTO games (id, user_id, mode, region_type, region_value, locations_json, total_rounds, current_round, status, time_left, hints_enabled, decay_km)
+      VALUES (?, ?, 'solo', ?, ?, ?, ?, 0, 'active', 120, ?, ?)
+    `, [gameId, decoded.id, region_type || 'global', region_value || 'global', JSON.stringify(selected), roundsToGenerate, hints_enabled ? 1 : 0, finalDecayKm]);
 
         return NextResponse.json({
             gameId,

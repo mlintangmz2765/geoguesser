@@ -7,6 +7,32 @@ import statesData from '@/data/states.json';
 import { readFileSync, existsSync } from 'fs';
 import path from 'path';
 import { checkStreetView } from '@/lib/streetview';
+import { haversineDistance } from '@/lib/map-utils';
+
+function getPointsBBox(points: { lat: number, lng: number }[], buffer = 0.5): { minLat: number; minLng: number; maxLat: number; maxLng: number } | null {
+    if (points.length === 0) return null;
+    let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+
+    let validPoints = 0;
+    for (const pt of points) {
+        if (pt.lat === 0 && pt.lng === 0) continue;
+
+        validPoints++;
+        if (pt.lat < minLat) minLat = pt.lat;
+        if (pt.lat > maxLat) maxLat = pt.lat;
+        if (pt.lng < minLng) minLng = pt.lng;
+        if (pt.lng > maxLng) maxLng = pt.lng;
+    }
+
+    if (validPoints === 0) return null;
+
+    return {
+        minLat: minLat - buffer,
+        maxLat: maxLat + buffer,
+        minLng: minLng - buffer,
+        maxLng: maxLng + buffer
+    };
+}
 
 function pickRandom<T>(arr: T[], count: number): T[] {
     const shuffled = [...arr].sort(() => Math.random() - 0.5);
@@ -243,11 +269,45 @@ export async function POST(req: Request) {
             }
         }
 
+        let finalDecayKm = 14916;
+        if (region_type === 'continent' || region_type === 'subcontinent') finalDecayKm = 5000;
+        else if (region_type === 'country') finalDecayKm = 2000;
+        else if (region_type === 'province') finalDecayKm = 500;
+        else if (region_type === 'city') finalDecayKm = 50;
+
+        if (region_type !== 'global') {
+            let dynamicBbox = null;
+            if (region_type === 'continent' || region_type === 'subcontinent') {
+                const filterKey = region_type === 'continent' ? 'region' : 'subregion';
+                const regionCountries = (countriesData as any[]).filter(c => c[filterKey] === region_value);
+                const regionCities = regionCountries.flatMap(c => getCitiesForCountry(c.iso2));
+                dynamicBbox = getPointsBBox(regionCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'country') {
+                const cities = getCitiesForCountry(countryIso!);
+                dynamicBbox = getPointsBBox(cities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'province') {
+                const cities = getCitiesForCountry(countryIso!);
+                const provinceCities = cities.filter(c => c.state_code === stateIso);
+                dynamicBbox = getPointsBBox(provinceCities.map(c => ({ lat: parseFloat(c.latitude), lng: parseFloat(c.longitude) })));
+            } else if (region_type === 'city') {
+                const cities = countryIso ? getCitiesForCountry(countryIso) : [];
+                const city = cities.find((c: any) => c.name === region_value);
+                if (city) {
+                    dynamicBbox = getPointsBBox([{ lat: parseFloat(city.latitude), lng: parseFloat(city.longitude) }], 0.1);
+                }
+            }
+
+            if (dynamicBbox) {
+                const diag = haversineDistance(dynamicBbox.minLat, dynamicBbox.minLng, dynamicBbox.maxLat, dynamicBbox.maxLng);
+                if (diag > 0) finalDecayKm = diag;
+            }
+        }
+
         const roomId = uuidv4().slice(0, 8).toUpperCase();
         await db.query(`
-      INSERT INTO multiplayer_rooms (id, host_id, host_username, region_type, region_value, total_rounds, status, locations_json, hints_enabled)
-      VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?)
-    `, [roomId, decoded.id, decoded.username, region_type || 'global', region_value || 'global', roundsToGenerate, JSON.stringify(selected), hints_enabled ? 1 : 0]);
+      INSERT INTO multiplayer_rooms (id, host_id, host_username, region_type, region_value, total_rounds, status, locations_json, hints_enabled, decay_km)
+      VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)
+    `, [roomId, decoded.id, decoded.username, region_type || 'global', region_value || 'global', roundsToGenerate, JSON.stringify(selected), hints_enabled ? 1 : 0, finalDecayKm]);
 
         return NextResponse.json({ room_id: roomId, status: 'waiting' });
     } catch (err) {

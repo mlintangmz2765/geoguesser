@@ -87,7 +87,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             </div>
 
                             <div className="space-y-4">
-                                {/* Music Toggle */}
+                                {}
                                 <div
                                     onClick={toggleMusic}
                                     className={`p-6 rounded-3xl border transition-all cursor-pointer group ${musicEnabled ? "bg-primary/10 border-primary/30" : "bg-white/5 border-white/10"}`}
@@ -114,7 +114,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                     </div>
                                 </div>
 
-                                {/* Hints Toggle */}
+                                {}
                                 <div
                                     onClick={toggleHints}
                                     className={`p-6 rounded-3xl border transition-all cursor-pointer group ${hintsEnabled ? "bg-emerald-500/10 border-emerald-500/30" : "bg-white/5 border-white/10"}`}

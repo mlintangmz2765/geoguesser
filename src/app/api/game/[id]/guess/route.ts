@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import db from '@/lib/db';
-import { haversineDistance, calculateScore } from '@/lib/scoring';
+import { calculateScore } from '@/lib/scoring';
+import { haversineDistance } from '@/lib/map-utils';
 
 export async function POST(
     req: Request,
@@ -34,7 +35,14 @@ export async function POST(
 
         if (!isInvalidGuess) {
             distance = haversineDistance(guess_lat, guess_lng, actual.lat, actual.lng);
-            score = calculateScore(distance, game.region_type || 'global', hint_used);
+
+            const decayKm = game.decay_km ? parseFloat(game.decay_km) : 14916;
+            let perfectThresholdKm = 0.15; 
+            if (decayKm <= 500) perfectThresholdKm = 0.03;      
+            else if (decayKm <= 2000) perfectThresholdKm = 0.1; 
+            else if (decayKm <= 5000) perfectThresholdKm = 0.2; 
+
+            score = calculateScore(distance, decayKm, perfectThresholdKm, hint_used);
         }
 
         await db.query(`
