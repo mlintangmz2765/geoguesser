@@ -1,8 +1,8 @@
 <div align="center">
   <img src="public/geoguesser.png" alt="GeoGuesser Logo" width="200"/>
-  <h1>GeoGuesser</h1>
+  <h1>GeoGuesser Clone</h1>
   
-  <p>Aplikasi web interaktif tebak lokasi geografis dari seluruh dunia. Dibangun dengan fokus pada performa dan sinkronisasi <i>real-time</i> menggunakan ekosistem Next.js 15.</p>
+  <p>Web app tebak lokasi ala GeoGuessr built with Next.js 15, Socket.IO, dan Google Maps API.</p>
 
   [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
   [![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
@@ -13,111 +13,105 @@
 
 <br/>
 
-## ✨ Fitur Utama
+## ✨ Fitur
 
-- **Bermain Solo & Multiplayer**: Nikmati tantangan menebak lokasi sendirian untuk memecahkan rekor Anda sendiri, atau adu kemampuan secara langsung (*real-time*) melawan teman dan pemain lain dalam satu "room".
-- **Generator Koordinat Dinamis**: Mulai permainan dari tingkat kesulitan yang Anda inginkan—entah itu acak di seluruh dunia (Global), per benua, per negara spesifik, hingga presisi tingkat kota.
-- **Sistem Penilaian Haversine**: Kalkulasi skor yang sangat akurat menggunakan *decay function* berdasarkan Formula Haversine. Semakin dekat tebakan Anda ke titik asli, semakin banyak poin yang didapat.
-- **Pemandu AI Fleksibel (Opsional)**: Stuck di tempat asing? Gunakan integrasi AI untuk mendapatkan petunjuk deskriptif berdasarkan lokasi Anda. Sistem ini mendukung *prompt* dinamis yang leluasa dihubungkan dengan Google (Gemini), OpenAI, atau layanan bahasa alami *provider* AI besar lainnya.
-- **Leaderboard Global**: Sistem kompetitif dengan papan peringkat yang memetakan pemain-pemain terbaik berdasarkan akumulasi skor mereka.
-- **Sistem Anti-Curang & Fallback Jalanan**: Kami secara aktif menggunakan validasi batas negara (*Geocoder Border Validation*) dan seleksi ketat Street View (*outdoor-only metadata*) untuk memastikan pemain selalu mendapatkan gambar jalanan yang sah, bukan *indoor* apalagi menyeberang negara.
+- **Solo & Realtime Multiplayer**: Bisa main sendiri atau bikin room buat mabar sama temen secara *real-time*.
+- **Custom Region**: Secara dinamis generate lokasi mulai dari global (seluruh dunia), benua, negara, sampai tingkat kota.
+- **Scoring System**: Kalkulasi poin pake formula Haversine dengan pola kurva exponensial (*exponential decay*) berdasarkan seberapa presisi jarak tebakan ke lokasi asli.
+- **AI Hints (Opsional)**: Terintegrasi dengan model AI (bebas milih mau pake Gemini, OpenAI, dll) buat ngasih *clue* ke player kalau lagi stuck, dengan sistem penalty skor.
+- **Leaderboard**: Papan skor global buat yang berani pamer skor di mode solo.
+- **Anti-Static & Border Validation**: Ada validasi otomatis buat buang *photosphere* yang item kelam atau di dalem bangunan (cek metadatanya), ditambah reverse geocoding biar posisi validasinya nggak tembus nyebrang negara kalau pas dapet area perbatasan.
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: Next.js 15 (App Router), React, Tailwind CSS, Framer Motion
-- **Backend & Subsistem**: Node.js, Socket.IO (Arsitektur pertukaran event *real-time* dua arah)
-- **Database**: MySQL (Skema relasional terkoneksi pool)
-- **Autentikasi**: JWT (JSON Web Tokens) dengan layer enkripsi *bcrypt*
-- **Layanan Pihak Ketiga**: Google Maps JavaScript API (Street View & Maps SDK)
+- **Frontend**: Next.js 15 (App Router), React, TailwindCSS, Framer Motion
+- **Backend & Websocket**: Node.js, Socket.IO
+- **Database**: MySQL
+- **Auth**: JWT + Bcrypt
+- **Maps**: Google Maps JavaScript API SDK (Street View & Maps)
 
-## 📸 Antarmuka
+## 📸 Screenshots
 
-| Halaman Autentikasi | Di Dalam Permainan |
+| Login/Auth | In-Game Dashboard |
 | :---: | :---: |
 | ![Login Page](public/screenshots/screenshot1.png) | ![Dashboard](public/screenshots/screenshot2.png) |
 
-## 🚀 Panduan Instalasi (Development)
+## 🚀 Cara Setup Lokal
 
-Untuk Anda yang ingin ikut berkontribusi atau sekadar membaca dan mencoba kode *source* ini di komputer lokal:
+Kalau mau *running* atau *develop* di mesin lokal (contoh pake XAMPP/Laragon buat MySQL):
 
-### Syarat Sistem Lokal
-1. [Node.js](https://nodejs.org/) (Sangat disarankan versi 18.x ke atas)
-2. Database [MySQL](https://www.mysql.com/) lokal yang aktif (seperti XAMPP/Laragon)
-
-### Tahapan Setup Lokal
-
-1. **Kloning Repositori:**
+1. **Clone Repo**
    ```bash
    git clone https://github.com/mlintangmz2765/geoguesser.git
    cd geoguesser
    ```
 
-2. **Inisiasi Database:**
-   Buat database kosong di MySQL Anda. Impor skema dasar tabel menggunakan berkas *dump* ekspor yang telah disediakan:
-   ```bash
-   mysql -u user_anda -p nama_database_baru < database/schema.sql
-   ```
+2. **Setup Database**
+   Bikin database kosong di MySQL (misal nama db-nya `geoguesser_db`). Terus import file `database/schema.sql` ke db tersebut.
 
-3. **Konfigurasi Environment (.env):**
-   Salin berkas panduan variabel ke dalam file `.env` sistem lokal Anda:
-   ```bash
-   cp .env.example .env
-   ```
-   Buka `.env` dan lengkapi datanya, terutama konfigurasi API:
+3. **Environment (.env)**
+   Copy `.env.example` jadi `.env` trus sesuaikan isinya:
    ```env
    # Database Creds
    DB_HOST=localhost
    DB_USER=root
-   DB_PASSWORD=rahasia
-   DB_NAME=db_geoguesser
+   DB_PASSWORD=
+   DB_NAME=geoguesser_db
 
-   # Pengaman Lingkungan
-   JWT_SECRET=super_rahasia_dan_panjang
+   # JWT Auth
+   JWT_SECRET=bikin-secret-lu-yang-panjang-disini
 
-   # Integrasi Kunci Google Maps API (Wajib)
-   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=kunci_api_maps_anda
+   # Google Maps (Wajib Ada)
+   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=api-key-maps-lu
 
-   # Integrasi AI (Bisa Google Gemini, OpenAI, dsb - Bebas)
+   # AI Hint (Opsional)
    AI_PROVIDER=google 
    AI_MODEL=gemini-flash-latest
-   AI_API_KEY=kunci_api_ai_anda
+   AI_API_KEY=api-key-ai-lu
    ```
 
-4. **Unduh Node Modules:**
+4. **Install Dependencies**
    ```bash
    npm install
    ```
 
-5. **Jalankan Aplikasi:**
-   Ketik perintah ini untuk mengeksekusi *web renderer* dan *socket state* bersamaan.
+5. **Jalanin App & Socket Server**
+   Perintah ini bakal langsung *start* server Next.js sekalian server Socket.IO-nya bebarengan:
    ```bash
    npm run dev:full
    ```
-   Buka `http://localhost:3000` di *web browser* dan aplikasi siap dieksplorasi.
+   Tinggal buka deh `http://localhost:3000` di browser.
 
-## 📦 Deployment (Production-Ready)
+## 📦 Deployment (Production)
 
-Kode proyek ini pada dasarnya sudah terstruktur secara termodular sehingga siap dilempar ke peladen VPS Production yang menggunakan domain asli (bukan localhost). Anda disarankan memiliki konfigurasi TLS (SSL/HTTPS) Nginx yang mem-proxy `proxy_pass` jalur aplikasi Anda ke arah port eksekusi (*by default Port 3000*).
+Buat *deploy* di VPS/Production environment yang udah jalan pake domain rill:
 
-**Metode 1: Menggunakan PM2 Daemon**
-Cara tradisional dan paling andal untuk me-*maintain* Node.js di server:
-1. *Compile file project* bawaan Next.js untuk lingkungan riil: `npm run build`
-2. Panggil *starter pack* Node Process Manager: `pm2 start ecosystem.config.js`
+**Opsi 1: Pake PM2 (Native/Manual)**
+1. Build aplikasi Next.js buat *production*:
+   ```bash
+   npm run build
+   ```
+2. Jalanin background process-nya pake PM2:
+   ```bash
+   pm2 start ecosystem.config.js
+   ```
+*(Note: Tinggal config Nginx reverse proxy lu buat ngarahin port 80/443 domain ke port aplikasinya, by default jalan di 3000).*
 
-**Metode 2: Menggunakan Docker Compose (Isolasi Mutlak)**
-Sangat direkomendasikan bila mesin VPS Anda berbagi *space* dengan aplikasi lain.
-1. Sesuaikan fail `.env` Production Anda.
-2. Kompilasi *image layer* dan hidupkan kontainer sistem di latar belakang: `docker-compose up -d --build`
+**Opsi 2: Pake Docker Compose (Recommended)**
+Kalo mau gampang copas server dan biar env terisolasi, pakenya Docker aja:
+1. Pastiin file `.env` udah lu isi yang bener.
+2. Build & run containernya:
+   ```bash
+   docker-compose up -d --build
+   ```
 
-## 🔐 Standar Keamanan
-
-Kode ini dibangun dengan kewaspadaan standar atas kerentanan elementer:
-- Segala jenis input sandi *client* dicerna searah (*one-way salted hash*) lewat modul `bcrypt` sebelum tidur di baris *database*.
-- Pertukaran koneksi sesi menggunakan verifikasi JWT berjangka waktu (*time-to-live*) dan menolak pendekatan sesi kuki usang.
-- Eksploitasi data dihajar lewat pengamanan *parameterized queries* (Bind Params SQL Injection Protection).
-- Logika eksekusi tebakan dan seleksi koordinat 100% diproses di ruang Peladen (*Backend/Server-Side*) sehingga menutup kelemahan kecurangan penembakan titik atau injeksi skor dari manipulasi Console peramban *client*.
+## 🔐 Security Notes
+- Segala bentuk password user murni di-hash satu arah pake `bcrypt`.
+- Nggak pake cookie session biasa, app ini full jalan pakai akses JWT *stateless* dengan TTL *expired*.
+- Semua operasi database dijaga pake *parameterized queries* dari package bawaan driver MYSQL biar tahan SQL Injection.
+- Cek koordinat dan validasi tebakan murni di-handle sama *server-side* alias backend, jadinya pemain nggak bakal bisa iseng inspect element buat nge-cheat manipulasi *score* atau ngintip koordinat asli bot.
 
 <br>
 
 ---
-Dikembangkan secara penuh oleh [@mlintangmz2765](https://github.com/mlintangmz2765).
+Dibuat oleh [@mlintangmz2765](https://github.com/mlintangmz2765).
