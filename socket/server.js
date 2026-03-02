@@ -234,6 +234,36 @@ io.on("connection", (socket) => {
         }
     });
 
+    socket.on("remove-ai-player", async () => {
+        try {
+            const roomId = socket.roomId;
+            if (!roomId || !roomStates[roomId]) return;
+
+            const state = roomStates[roomId];
+            const room = (await pool.query("SELECT * FROM multiplayer_rooms WHERE id = ?", [roomId]))[0][0];
+
+            if (room.host_id !== socket.user.id || !state.players.guest || !state.players.guest.isAi) return;
+
+            await pool.query('UPDATE multiplayer_rooms SET guest_id = NULL, guest_username = NULL WHERE id = ?', [roomId]);
+
+            delete state.players.guest;
+
+            io.to(roomId.toString()).emit("player-joined", {
+                players: Object.keys(state.players).map(r => ({
+                    role: r,
+                    username: state.players[r].username,
+                    ready: state.players[r].ready
+                }))
+            });
+
+            console.log(`AI removed from room ${roomId}`);
+
+        } catch (err) {
+            console.error("Remove AI error:", err);
+            socket.emit("error", { message: "Gagal menghapus AI." });
+        }
+    });
+
     socket.on("player-ready", async () => {
         try {
             const roomId = socket.roomId;

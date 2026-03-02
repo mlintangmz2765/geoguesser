@@ -20,7 +20,8 @@ import {
     ChevronUp,
     Timer,
     Sparkles,
-    Settings
+    Settings,
+    X
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getSocket, disconnectSocket } from "@/lib/socket";
@@ -524,6 +525,10 @@ export default function MultiplayerRoom() {
         }
     };
 
+    const handleRemoveAI = () => {
+        socket?.emit("remove-ai-player");
+    };
+
     const fetchHint = async () => {
         if (!myGameId || myGameId === "undefined" || !roundInfo?.location || loadingHint) return;
         setLoadingHint(true);
@@ -658,6 +663,16 @@ export default function MultiplayerRoom() {
                                     >
                                         <Sparkles className="w-4 h-4" />
                                         Tambah AI
+                                    </button>
+                                )}
+
+                                {isHost && players.find(p => p.username === "AI") && (
+                                    <button
+                                        onClick={handleRemoveAI}
+                                        className="mt-4 px-6 py-3 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white transition-all text-sm font-bold uppercase tracking-widest mx-auto flex items-center gap-2"
+                                    >
+                                        <X className="w-4 h-4" />
+                                        Hapus AI
                                     </button>
                                 )}
                             </div>
