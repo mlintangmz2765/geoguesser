@@ -57,7 +57,6 @@ export default function MultiplayerRoom() {
     const [socket, setSocket] = useState<any>(null);
 
     const [players, setPlayers] = useState<any[]>([]);
-    const [opponentReady, setOpponentReady] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [isHost, setIsHost] = useState(false);
     const [myRole, setMyRole] = useState<string>("");
@@ -241,13 +240,19 @@ export default function MultiplayerRoom() {
                 setPlayers(updatedPlayers);
                 const otherRole = amHost ? "guest" : "host";
                 const otherPlayer = joinData.players.find((p: any) => p.role === otherRole);
-                if (otherPlayer?.ready) setOpponentReady(true);
+                if (otherPlayer?.ready) {
+                }
             });
 
             s.on("player-status", (statusData: any) => {
+                setPlayers(prev => prev.map(p =>
+                    p.role === statusData.role ? { ...p, ready: statusData.ready } : p
+                ));
+                const user = JSON.parse(localStorage.getItem("user") || "{}");
+                const amHost = data.room.host_id === user.id;
                 const myR = amHost ? "host" : "guest";
-                if (statusData.role !== myR) {
-                    setOpponentReady(statusData.ready);
+                if (statusData.role === myR) {
+                    setIsReady(statusData.ready);
                 }
             });
 
@@ -263,11 +268,15 @@ export default function MultiplayerRoom() {
                 setTimerActive(true);
 
 
-                const myGame = amHost ? data.host.game : data.guest.game;
-                if (myGame) {
-                    setMyGameId(myGame.id);
-                    if (myGame.current_hint) setHint(myGame.current_hint);
-                    if (myGame.hint_used) setHintUsedInRound(myGame.hint_used === 1 || myGame.hint_used === true);
+                if (startData.gameId) {
+                    setMyGameId(startData.gameId);
+                } else {
+                    const myGame = amHost ? data.host.game : data.guest?.game;
+                    if (myGame) {
+                        setMyGameId(myGame.id);
+                        if (myGame.current_hint) setHint(myGame.current_hint);
+                        if (myGame.hint_used) setHintUsedInRound(myGame.hint_used === 1 || myGame.hint_used === true);
+                    }
                 }
             });
 
@@ -634,7 +643,7 @@ export default function MultiplayerRoom() {
                                                         username={p.username}
                                                         role={p.role}
                                                         isMe={p.username === JSON.parse(localStorage.getItem("user") || "{}").username}
-                                                        ready={p.role === (isHost ? "host" : "guest") ? isReady : opponentReady}
+                                                        ready={p.ready}
                                                     />
                                                 ))}
                                             </div>
@@ -653,7 +662,7 @@ export default function MultiplayerRoom() {
                                 )}
                             </div>
 
-                            { }
+
                             <div className="flex flex-col items-center gap-4 bg-white/5 border border-white/10 p-6 rounded-[2rem]">
                                 <div className="flex items-center gap-3">
                                     <Sparkles className={`w-5 h-5 ${hintsEnabled ? "text-emerald-400" : "text-slate-500"}`} />
@@ -694,7 +703,7 @@ export default function MultiplayerRoom() {
                                 {isReady ? "SIAP ✓" : "SAYA SIAP!"}
                             </button>
 
-                            {isHost && isReady && opponentReady && (
+                            {isHost && isReady && players.find(p => p.role === "guest")?.ready && (
                                 <button
                                     onClick={() => socket?.emit("start-game")}
                                     className="px-16 py-6 rounded-[2.5rem] font-black text-2xl flex items-center gap-4 bg-emerald-500 text-slate-950 hover:bg-emerald-400 hover:scale-110 active:scale-95 transition-all shadow-2xl shadow-emerald-500/30 animate-pulse"

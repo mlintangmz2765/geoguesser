@@ -246,6 +246,14 @@ io.on("connection", (socket) => {
             state.players[role].ready = true;
             io.to(roomId.toString()).emit("player-status", { role, ready: true });
 
+            io.to(roomId.toString()).emit("player-joined", {
+                players: Object.keys(state.players).map(r => ({
+                    role: r,
+                    username: state.players[r].username,
+                    ready: state.players[r].ready
+                }))
+            });
+
             if (state.players.host?.ready && state.players.guest?.ready) {
                 if (state.status === "active") return;
                 state.status = "active";
@@ -266,12 +274,19 @@ io.on("connection", (socket) => {
 
                 const firstLoc = state.locations[0];
                 state.roundStartTime = Date.now();
-                io.to(roomId.toString()).emit("game-start", {
-                    round: 1,
-                    total_rounds: room.total_rounds,
-                    location: { lat: firstLoc.lat, lng: firstLoc.lng },
-                    timeLeft: 120
-                });
+
+                for (const r of ["host", "guest"]) {
+                    const p = state.players[r];
+                    if (p && p.socketId && p.socketId !== "ai-bot") {
+                        io.to(p.socketId).emit("game-start", {
+                            round: 1,
+                            total_rounds: room.total_rounds,
+                            location: { lat: firstLoc.lat, lng: firstLoc.lng },
+                            timeLeft: 120,
+                            gameId: p.gameId
+                        });
+                    }
+                }
 
                 if (state.players.guest && state.players.guest.isAi) {
                     triggerAiGuess(roomId, 0);
